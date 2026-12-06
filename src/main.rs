@@ -5,6 +5,8 @@ mod error;
 mod mcp;
 mod oauth;
 mod presentation;
+mod preview;
+mod review;
 mod sandbox;
 mod service;
 mod store;
@@ -63,6 +65,7 @@ async fn run() -> Result<()> {
         ));
     }
     let app = App {
+        previews: Default::default(),
         store: Store::new(config.data_dir.clone())?
             .with_limits(config.max_artifact_bytes, config.max_asset_bytes),
         config: Arc::new(config),
@@ -120,6 +123,7 @@ async fn run() -> Result<()> {
         .route("/static/{file}", get(static_file))
         .route("/", get(index))
         .route("/a/{id}", get(index))
+        .route("/test/{id}", get(index))
         .route("/s/{id}", get(index))
         .route("/p/{id}", get(index))
         .layer(DefaultBodyLimit::max(
@@ -319,7 +323,7 @@ async fn artifact(
     Path(id): Path<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Value>> {
-    let actor = auth::actor(&app, &headers, &id).await?;
+    let (app, actor) = preview::runtime(app, &headers, &id).await?;
     let owner = actor.role == "owner" && q.get("view").is_none_or(|v| v != "runtime");
     let v = version(&q)?;
     let mut value = app.blocking(move |s| s.get(&id, v, owner)).await?;
@@ -333,7 +337,7 @@ async fn bundle(
     Path(id): Path<String>,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Response> {
-    auth::actor(&app, &headers, &id).await?;
+    let (app, _) = preview::runtime(app, &headers, &id).await?;
     let v = version(&q)?;
     let (_, _, b) = app.blocking(move |s| s.snapshot(&id, v)).await?;
     Ok(([("content-type", "text/plain; charset=utf-8")], b).into_response())
@@ -344,7 +348,7 @@ async fn action(
     Path(id): Path<String>,
     Json(call): Json<ActionCall>,
 ) -> Result<Json<Value>> {
-    let actor = auth::actor(&app, &headers, &id).await?;
+    let (app, actor) = preview::runtime(app, &headers, &id).await?;
     if actor.role == "viewer" {
         return Err(Error(
             StatusCode::FORBIDDEN,
@@ -361,7 +365,7 @@ async fn asset(
     headers: HeaderMap,
     Path((id, asset)): Path<(String, String)>,
 ) -> Result<Response> {
-    auth::actor(&app, &headers, &id).await?;
+    let (app, _) = preview::runtime(app, &headers, &id).await?;
     let (meta, bytes) = app.blocking(move |s| s.asset(&id, &asset)).await?;
     Ok((
         [

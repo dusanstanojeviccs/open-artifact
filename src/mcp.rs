@@ -8,7 +8,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-fn tool(
+pub(crate) fn tool(
     name: &str,
     description: &str,
     properties: Value,
@@ -115,12 +115,15 @@ pub fn tools() -> Value {
         }
     }
     list.as_array_mut().unwrap().extend([
+        tool("open_artifact_test","Open an isolated, editable copy of the current artifact for 15 minutes. Open the private returned URL in a local browser or Playwright. Inspect the iframe, click controls, take screenshots and reload to verify persistence. Test actions only change the copy.",json!({"artifact_id":id}),vec!["artifact_id"],false),
+        tool("close_artifact_test","Discard a browser test copy and invalidate its private link.",json!({"session_id":s}),vec!["session_id"],false),
         tool("list_artifact_types","List supported artifact types and built-in presentation behavior.",json!({}),vec![],true),
         tool("pin_artifact","Pin or unpin an artifact in the owner's library. Does not change its version or state.",json!({"artifact_id":id,"pinned":{"type":"boolean"}}),vec!["artifact_id","pinned"],false),
         tool("list_components","List editable shadcn UI and helper files. Without artifact_id lists the bundled defaults; with artifact_id lists that artifact's versioned copies.",json!({"artifact_id":id,"version":n}),vec![],true),
         tool("get_component","Read one component's actual TSX/JSX source before editing it. Without artifact_id reads the default catalog; with artifact_id reads only that artifact's selected version.",json!({"artifact_id":id,"version":n,"path":s}),vec!["path"],true),
         tool("update_components","Atomically patch component source and optionally App source/CSS in one artifact. Keys are virtual paths such as components/ui/button.tsx; values are source or null to delete. Builds before publishing; never changes other artifacts. Use get_component first. JS/JSX/TS/TSX, Tailwind and pinned shadcn dependencies are supported.",json!({"artifact_id":id,"expected_version":n,"components":patch,"source":s,"css":s}),vec!["artifact_id","expected_version","components"],false),
     ]);
+    list.as_array_mut().unwrap().extend(crate::review::tools());
     list
 }
 pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Result<Response> {
@@ -163,7 +166,7 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
             } else {
                 "2025-11-25"
             };
-            json!({"protocolVersion":version,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"open-artifact","version":env!("CARGO_PKG_VERSION")},"instructions":"Read artifact://skill/build-artifact or call get_building_skill before creating an artifact."})
+            json!({"protocolVersion":version,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"open-artifact","version":env!("CARGO_PKG_VERSION")},"instructions":"Read artifact://skill/build-artifact or call get_building_skill before creating an artifact. Use test_artifact_ui for a screenshot and interaction checks; compare project variations with review_artifact_design."})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools()}),
@@ -183,7 +186,18 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
                     if let Some(path) = value["url"].as_str() {
                         value["url"] = json!(format!("{}{path}", app.config.public_url));
                     }
-                    json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value,"isError":false})
+                    let image = if crate::review::handles(name) {
+                        value
+                            .as_object_mut()
+                            .and_then(|object| object.remove("image"))
+                    } else {
+                        None
+                    };
+                    let mut content = vec![json!({"type":"text","text":value.to_string()})];
+                    if let Some(image) = image {
+                        content.push(image);
+                    }
+                    json!({"content":content,"structuredContent":value,"isError":false})
                 }
                 Err(e) => json!({"content":[{"type":"text","text":e.1}],"isError":true}),
             }

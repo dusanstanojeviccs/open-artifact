@@ -70,6 +70,7 @@ test(
       });
       for (const entry of [
         "compile.mjs",
+        "review-browser.mjs",
         "mcp-stdio.mjs",
         "mcp-auth.mjs",
         "mcp-login.mjs",

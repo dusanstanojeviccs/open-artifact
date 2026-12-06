@@ -27,11 +27,20 @@ The authenticated `/mcp` endpoint uses Streamable HTTP with JSON responses. It s
 | `list_components` | Lists bundled defaults or an artifact’s own files |
 | `get_component` | Reads actual component source, including older versions |
 | `update_components` | Publishes component and optional App/CSS edits atomically |
+| `save_project_reference` / `get_project_reference` / `attach_project_reference` | Store or retrieve a named PNG reference with its viewport, design notes, component, stylesheet and asset paths |
+| `test_artifact_ui` | Run role-based browser steps and return a screenshot, accessibility tree and runtime errors |
+| `save_artifact_check` / `list_artifact_checks` | Maintain named interaction checks across code revisions |
+| `run_artifact_checks` | Replay saved flows on separate disposable copies of the latest version |
+| `review_artifact_design` | Capture named states at the reference viewport and return a labeled side-by-side image |
+| `open_artifact_test` | Opens a private 15-minute browser test copy with its own writable state and the current code and assets |
+| `close_artifact_test` | Discards the test copy and expires its browser link immediately |
 | `create_share` | Creates a named invitation with a unique access code |
 | `revoke_share` | Disables an invitation and its sessions |
 | `get_building_skill` | Returns the guide and examples for agents |
 
 The same tool operations are available at `POST /api/tools/TOOL_NAME` with a bearer token and JSON body. The server advertises OAuth discovery metadata and supports authorization-code login with PKCE and rotating refresh tokens. Clients register exact callback URLs; the server does not fetch remote client metadata. There is also a dependency-free stdio adapter in `scripts/mcp-stdio.mjs`.
+
+The Docker image includes Chromium for browser checks. Native installations use Chromium or Google Chrome installed on the server. Set `ARTIFACT_CHROMIUM` to its executable if it lives outside the usual install paths. The host must allow Chromium to start its OS sandbox under the service account. The browser worker uses the configured public origin to open a disposable test copy. MCP clients receive the screenshot as an image content block. Reference screenshots and check definitions are owner-only authoring data.
 
 ## An artifact is a small React app
 

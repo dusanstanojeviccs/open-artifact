@@ -126,8 +126,13 @@ function Login({ onLogin, share }) {
 function query() {
   return Object.fromEntries(new URLSearchParams(location.search));
 }
-function Viewer({ id, link, onUnauthorized, onName }) {
-  const headers = link ? { "X-Artifact-Link": link } : undefined;
+function Viewer({ id, link, testToken, onUnauthorized, onName }) {
+  const headers =
+    testToken !== undefined
+      ? { "X-Artifact-Test": testToken }
+      : link
+        ? { "X-Artifact-Link": link }
+        : undefined;
   const [data, setData] = useState(null),
     [bundle, setBundle] = useState(""),
     [error, setError] = useState(""),
@@ -264,7 +269,9 @@ function Viewer({ id, link, onUnauthorized, onName }) {
       );
       setConnection("Connected · shared data");
     } catch (e) {
-      if (e.status === 401) onUnauthorized();
+      if (e.status === 401 && testToken !== undefined)
+        setError("This test session has expired or its link is incomplete.");
+      else if (e.status === 401) onUnauthorized();
       else setError(e.message);
       setConnection("Unable to connect");
     }
@@ -470,22 +477,26 @@ function Viewer({ id, link, onUnauthorized, onName }) {
   }, [Boolean(data)]);
   return (
     <div ref={viewer} className={`viewer ${fullscreen ? "is-fullscreen" : ""}`}>
-      <ViewerToolbar
-        data={data}
-        id={id}
-        historical={historical}
-        onShare={() => setSharing(true)}
-        onError={setError}
-        onPinned={(pinned) => {
-          live.current = { ...live.current, pinned };
-          setData(live.current);
-        }}
-        fullscreen={fullscreen}
-        onFullscreen={toggleFullscreen}
-        fullButton={fullButton}
-        portal={viewer.current}
-        onName={onName}
-      />
+      {testToken !== undefined ? (
+        <header className="viewer-bar">Test copy · {data?.spec.title}</header>
+      ) : (
+        <ViewerToolbar
+          data={data}
+          id={id}
+          historical={historical}
+          onShare={() => setSharing(true)}
+          onError={setError}
+          onPinned={(pinned) => {
+            live.current = { ...live.current, pinned };
+            setData(live.current);
+          }}
+          fullscreen={fullscreen}
+          onFullscreen={toggleFullscreen}
+          fullButton={fullButton}
+          portal={viewer.current}
+          onName={onName}
+        />
+      )}
       {updated && (
         <div className="notice">
           A new version is available.{" "}
@@ -602,11 +613,13 @@ function App() {
       share ? sessionStorage.getItem(`share:${share}`) : null,
     );
   useEffect(() => {
-    if (!share && parts[1] !== "p")
+    if (!share && parts[1] !== "p" && parts[1] !== "test")
       api("/api/me")
         .then(setUser)
         .catch(() => setUser(null));
   }, []);
+  if (parts[1] === "test")
+    return <Viewer id={parts[2]} testToken={location.hash.slice(1)} />;
   if (parts[1] === "p") return <PublicArtifact link={parts[2]} />;
   if (share) {
     if (!sharedId)

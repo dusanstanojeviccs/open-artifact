@@ -1,3 +1,4 @@
+import { reviewBrowser } from "./review-browser.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, mkdir, rm, readdir } from "node:fs/promises";
@@ -129,7 +130,9 @@ test(
       "official MCP client discovers tools, embedded skill, resources and prompt",
       async () => {
         const tools = await client.listTools();
-        assert.equal(tools.tools.length, 14);
+        assert.ok(
+          tools.tools.some((tool) => tool.name === "open_artifact_test"),
+        );
         const resources = await client.listResources();
         assert.equal(resources.resources.length, 3);
         const skill = await client.readResource({
@@ -831,6 +834,68 @@ test(
             : {}),
           args: ["--no-sandbox"],
         });
+        const baseline = await get(first.artifact_id);
+        const preview = await call("open_artifact_test", {
+          artifact_id: first.artifact_id,
+        });
+        assert.equal(preview.version, baseline.version);
+        const previewPage = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+        });
+        await previewPage.goto(preview.url);
+        const ui = previewPage.frameLocator(preview.frame_selector);
+        await expect(ui.getByRole("button", { name: "Add one" })).toBeVisible();
+        assert.match(await ui.locator("body").ariaSnapshot(), /Add one/);
+        await expect
+          .poll(() =>
+            ui
+              .getByAltText("Uploaded pixel")
+              .evaluate((img) => img.naturalWidth),
+          )
+          .toBe(1);
+        assert.ok((await previewPage.screenshot()).length > 1000);
+        await ui.getByRole("button", { name: "Add one" }).click();
+        await expect(ui.getByLabel("Count")).toHaveText(
+          String(baseline.state.count + 1),
+        );
+        await previewPage.reload();
+        await expect(ui.getByLabel("Count")).toHaveText(
+          String(baseline.state.count + 1),
+        );
+        await ui.getByRole("button", { name: "Activity", exact: true }).click();
+        await previewPage.reload();
+        await expect(ui.getByText("Last updated by Owner.")).toBeVisible();
+        assert.equal(
+          (await get(first.artifact_id)).revision,
+          baseline.revision,
+        );
+        const testHeaders = {
+          "X-Artifact-Test": new URL(preview.url).hash.slice(1),
+        };
+        assert.equal(
+          (
+            await request("/api/artifacts/" + second.artifact_id, {
+              auth: false,
+              headers: testHeaders,
+            })
+          ).status,
+          401,
+        );
+        assert.equal(
+          (
+            await request("/api/artifacts", {
+              auth: false,
+              headers: testHeaders,
+            })
+          ).status,
+          401,
+        );
+        await call("close_artifact_test", { session_id: preview.session_id });
+        await previewPage.reload();
+        await expect(
+          previewPage.getByText(/test session has expired/),
+        ).toBeVisible();
+        await previewPage.close();
         const context = await browser.newContext();
         const page = await context.newPage();
         const errors = [];
@@ -1035,6 +1100,10 @@ test(
         await context.close();
         await guest.close();
       },
+    );
+    await t.test(
+      "MCP project reference, named states, browser assertions and design comparison",
+      () => reviewBrowser({ browser, call, client }),
     );
     await t.test(
       "shadcn browser controls, keyboard access, themes, responsive layouts and truthful offline status",
@@ -1310,7 +1379,11 @@ test(
         });
         try {
           await local.connect(transport);
-          assert.equal((await local.listTools()).tools.length, 14);
+          assert.ok(
+            (await local.listTools()).tools.some(
+              (tool) => tool.name === "open_artifact_test",
+            ),
+          );
           assert.equal(
             (
               await local.readResource({

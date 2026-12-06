@@ -60,3 +60,27 @@ button:disabled{opacity:.5;cursor:default}[role=alert]{color:#a43b2c}
 ```
 
 After creation, open the returned URL, add one, and reload. Switch to Activity and verify `?tab=activity` survives reload and browser Back. Use `get_artifact` to confirm `state.count` and `revision` increased. Create a share for a second person and confirm actions persist their server-assigned name.
+
+## Browser review
+
+For a project design variation, capture the reference in the local browser at the target viewport with device scale factor 1. Send the PNG bytes as base64 from that file, without a data URL prefix. Repository paths identify the source material for the author. Include supported media in the artifact with `upload_asset` when needed.
+
+Save a flow for each state you want to revisit. This example assumes the artifact uses a button named Terminal, a heading named Terminal hero, and a visible saved-choice status.
+
+```json
+{
+  "artifact_id": "<artifact UUID>",
+  "name": "Terminal hero, mobile",
+  "viewport": {"width": 390, "height": 844},
+  "steps": [
+    {"op": "click", "role": "button", "name": "Terminal"},
+    {"op": "visible", "role": "heading", "name": "Terminal hero"},
+    {"op": "click", "role": "button", "name": "Pick Terminal"},
+    {"op": "text", "role": "status", "name": "Favorite", "value": "Terminal"},
+    {"op": "reload"},
+    {"op": "text", "role": "status", "name": "Favorite", "value": "Terminal"}
+  ]
+}
+```
+
+Pass that object to `save_artifact_check`. Use `run_artifact_checks({artifact_id,names:["Terminal hero, mobile"]})` to replay it at its saved viewport after a code update. Use `review_artifact_design({artifact_id,reference:"Homepage mobile",names:["Paper hero, mobile","Terminal hero, mobile"]})` for a side-by-side image at the reference dimensions. Each flow runs on a separate writable copy. The `text` assertion waits for visible text containing the supplied value. Browser reports include completed step counts, runtime errors and accessibility trees. Screenshot images appear in MCP content blocks.

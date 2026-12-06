@@ -33,6 +33,7 @@ await rm(join(root, "node_modules/.bin"), { recursive: true, force: true });
 await mkdir(join(root, "scripts"));
 for (const name of [
   "compile.mjs",
+  "review-browser.mjs",
   "mcp-stdio.mjs",
   "mcp-auth.mjs",
   "mcp-login.mjs",

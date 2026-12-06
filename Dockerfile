@@ -23,7 +23,7 @@ RUN cargo build --release --locked && cp target/release/open-artifact /app/open-
     && rm -rf target
 
 FROM node:24-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu chromium chromium-sandbox fonts-liberation && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data && chown node:node /data
 # Artifact builds use only Node and the shipped dependency tree. No JavaScript
 # package manager or registry-refresh script is available in the running image.
@@ -34,7 +34,7 @@ WORKDIR /app
 COPY --from=frontend /app/node_modules ./node_modules
 COPY --from=frontend /app/package.json /app/package-lock.json ./
 COPY --from=frontend /app/dist ./dist
-COPY --from=frontend /app/scripts/compile.mjs /app/scripts/mcp-stdio.mjs /app/scripts/mcp-auth.mjs /app/scripts/mcp-login.mjs ./scripts/
+COPY --from=frontend /app/scripts/compile.mjs /app/scripts/review-browser.mjs /app/scripts/mcp-stdio.mjs /app/scripts/mcp-auth.mjs /app/scripts/mcp-login.mjs ./scripts/
 COPY --from=frontend /app/web ./web
 COPY --from=frontend /app/ui ./ui
 COPY --from=backend /app/open-artifact /usr/local/bin/open-artifact

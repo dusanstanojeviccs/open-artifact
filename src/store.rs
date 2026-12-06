@@ -35,6 +35,7 @@ pub fn uuid(s: &str) -> Result<String> {
 
 #[derive(Clone)]
 pub struct Store {
+    _temporary: Option<std::sync::Arc<tempfile::TempDir>>,
     pub root: PathBuf,
     pub max_artifact_bytes: u64,
     pub max_asset_bytes: usize,
@@ -222,6 +223,7 @@ impl Store {
     pub fn new(root: PathBuf) -> Result<Self> {
         fs::create_dir_all(root.join("artifacts"))?;
         let store = Self {
+            _temporary: None,
             root,
             max_artifact_bytes: 256 * 1024 * 1024,
             max_asset_bytes: 16 * 1024 * 1024,
@@ -234,6 +236,9 @@ impl Store {
             CREATE TABLE IF NOT EXISTS public_links(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id), id TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL, can_edit INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS public_sessions(token_hash TEXT PRIMARY KEY, link_id TEXT NOT NULL, actor_id TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS public_sessions_expiry ON public_sessions(expires);
+            CREATE TABLE IF NOT EXISTS project_references(name TEXT PRIMARY KEY,metadata TEXT NOT NULL,png BLOB NOT NULL);
+            CREATE TABLE IF NOT EXISTS artifact_references(artifact_id TEXT NOT NULL REFERENCES artifacts(id),name TEXT NOT NULL REFERENCES project_references(name),PRIMARY KEY(artifact_id,name));
+            CREATE TABLE IF NOT EXISTS artifact_checks(artifact_id TEXT NOT NULL REFERENCES artifacts(id),name TEXT NOT NULL,definition TEXT NOT NULL,PRIMARY KEY(artifact_id,name));
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         ")?;
         let columns = store
@@ -403,11 +408,21 @@ impl Store {
         )
     }
     pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
+        self.create_snapshot(&Uuid::new_v4().to_string(), &spec, &state, bundle, 1, 0)
+    }
+    fn create_snapshot(
+        &self,
+        id: &str,
+        spec: &Spec,
+        state: &Value,
+        bundle: &str,
+        version: i64,
+        revision: i64,
+    ) -> Result<Value> {
         if !state.is_object() || state.to_string().len() > 1_000_000 {
             return Err(Error::bad("initial_state must be an object <=1 MB"));
         }
-        let id = Uuid::new_v4().to_string();
-        let dir = self.dir(&id)?;
+        let dir = self.dir(id)?;
         fs::create_dir_all(dir.join("assets"))?;
         let result = (|| {
             let mut c = connect(dir.join("artifact.sqlite"))?;
@@ -419,17 +434,22 @@ impl Store {
             ")?;
             let tx = c.transaction()?;
             tx.execute(
-                "INSERT INTO versions VALUES(1,?1,?2,?3)",
-                params![serde_json::to_string(&spec)?, bundle, now()],
+                "INSERT INTO versions VALUES(?4,?1,?2,?3)",
+                params![serde_json::to_string(spec)?, bundle, now(), version],
             )?;
-            tx.execute("INSERT INTO state VALUES(1,?1,0)", [state.to_string()])?;
-            self.quota(&tx, &spec)?;
+            tx.execute(
+                "INSERT INTO state VALUES(1,?1,?2)",
+                params![state.to_string(), revision],
+            )?;
+            self.quota(&tx, spec)?;
             tx.commit()?;
             self.catalog()?.execute(
                 "INSERT INTO artifacts(id,created_at) VALUES(?1,?2)",
                 params![id, now()],
             )?;
-            Ok(json!({"artifact_id":id,"version":1,"revision":0,"url":format!("/a/{id}")}))
+            Ok(
+                json!({"artifact_id":id,"version":version,"revision":revision,"url":format!("/a/{id}")}),
+            )
         })();
         if result.is_err() {
             let _ = fs::remove_dir_all(dir);
@@ -441,6 +461,44 @@ impl Store {
         let row: Option<(i64,String,String)> = c.query_row("SELECT version,spec,bundle FROM versions WHERE version=COALESCE(?1,(SELECT MAX(version) FROM versions))", [version], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let (v, s, b) = row.ok_or_else(Error::missing)?;
         Ok((v, serde_json::from_str(&s)?, b))
+    }
+    pub fn test_copy(&self, id: &str) -> Result<(Store, String, i64, i64)> {
+        // Read state and its matching code version in one SQLite snapshot.
+        let mut connection = self.artifact(id)?;
+        let tx = connection.transaction()?;
+        let (version, spec, bundle): (i64, String, String) = tx.query_row(
+            "SELECT version,spec,bundle FROM versions ORDER BY version DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?;
+        let (state, revision): (String, i64) =
+            tx.query_row("SELECT json,revision FROM state WHERE id=1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        tx.commit()?;
+        let spec: Spec = serde_json::from_str(&spec)?;
+        let dir = tempfile::tempdir()?;
+        let mut copy = Store::new(dir.path().into())?
+            .with_limits(self.max_artifact_bytes, self.max_asset_bytes);
+        copy._temporary = Some(std::sync::Arc::new(dir));
+        copy.create_snapshot(
+            id,
+            &spec,
+            &serde_json::from_str(&state)?,
+            &bundle,
+            version,
+            revision,
+        )?;
+        let source = self.dir(id)?.join("assets");
+        let target = copy.dir(id)?.join("assets");
+        for asset in spec.assets {
+            let from = source.join(&asset.id);
+            let to = target.join(asset.id);
+            if fs::hard_link(&from, &to).is_err() {
+                fs::copy(from, to)?;
+            }
+        }
+        Ok((copy, id.into(), version, revision))
     }
     pub fn snapshot_for_edit(&self, id: &str, expected: i64) -> Result<(Spec, String)> {
         let (version, spec, bundle) = self.snapshot(id, None)?;

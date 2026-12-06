@@ -9,6 +9,7 @@ use tokio::{io::AsyncWriteExt, process::Command, sync::Semaphore};
 
 #[derive(Clone)]
 pub struct App {
+    pub previews: Arc<crate::preview::Previews>,
     pub config: Arc<Config>,
     pub store: Store,
     pub work: Arc<Semaphore>,
@@ -67,7 +68,12 @@ impl App {
         String::from_utf8(output.stdout).map_err(Error::internal)
     }
     pub async fn tool(&self, name: &str, args: Value) -> Result<Value> {
+        if crate::review::handles(name) {
+            return crate::review::call(self, name, args).await;
+        }
         match name {
+            "open_artifact_test" => crate::preview::open(self, string(&args, "artifact_id")?).await,
+            "close_artifact_test" => crate::preview::close(self, &string(&args, "session_id")?),
             "create_artifact" => {
                 let c: Create = serde_json::from_value(args)?;
                 let presentation = c.kind == Kind::Presentation;

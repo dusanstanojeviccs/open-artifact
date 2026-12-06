@@ -1392,3 +1392,12 @@ footer {
 .oauth-actions > button {
   flex-shrink: 0;
 }
+
+/* Match the artifact's layout viewport to the captured project viewport. */
+.viewer.review-capture > iframe {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+}
