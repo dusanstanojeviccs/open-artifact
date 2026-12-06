@@ -31,19 +31,19 @@ export default function Home() {
   return (
     <div className="landing">
       <Head>
-        <title>Open Artifact — Small apps you can use and share</title>
+        <title>Open Artifact — Artifacts For all Agents</title>
         <meta
           name="description"
-          content="Open Artifact runs small apps created by your AI. Use them to review work, save decisions, and share the result with other people."
+          content="An artifact is anything an AI makes for you that you'd put in front of someone: a design, a deck, a document, a dashboard, or a small interactive tool."
         />
         <link rel="canonical" href="https://openartifact.sh/" />
         <meta
           property="og:title"
-          content="Open Artifact — Small apps you can use and share"
+          content="Open Artifact — Artifacts For all Agents"
         />
         <meta
           property="og:description"
-          content="An open-source server for apps created by AI, with saved changes and shared access."
+          content="An artifact is anything an AI makes for you that you'd put in front of someone: a design, a deck, a document, a dashboard, or a small interactive tool."
         />
         <meta property="og:url" content="https://openartifact.sh/" />
         <meta property="og:type" content="website" />
@@ -104,15 +104,15 @@ export default function Home() {
           </div>
           <div className="hero-layout">
             <h1>
-              Small apps to
+              Artifacts
               <br />
-              <span>use and share.</span>
+              <span>For all Agents</span>
             </h1>
             <div className="hero-aside">
               <p>
-                Your AI can turn notes, data, or ideas into a small app. Open
-                Artifact runs it on your server, so you can work with the
-                result, save changes, and share it with other people.
+                An artifact is anything an AI makes for you that you'd put in
+                front of someone: a design, a deck, a document, a dashboard,
+                or a small interactive tool.
               </p>
             </div>
           </div>
