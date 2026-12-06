@@ -10,6 +10,7 @@ import {
   History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -33,6 +34,7 @@ export default function ViewerToolbar({
   onFullscreen,
   fullButton,
   portal,
+  onName,
 }) {
   const [versions, setVersions] = useState(false),
     [busy, setBusy] = useState(false);
@@ -200,6 +202,35 @@ export default function ViewerToolbar({
                 {data.actor.name}
                 <span>{data.can_edit ? "Can interact" : "View only"}</span>
               </DropdownMenuLabel>
+              {onName && (
+                <form
+                  className="public-name"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const name = new FormData(e.target).get("name");
+                    setBusy(true);
+                    try {
+                      await onName(name);
+                    } catch (error) {
+                      onError(error.message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Input
+                    name="name"
+                    aria-label="Your name"
+                    defaultValue={data.actor.name}
+                    maxLength={80}
+                    required
+                    disabled={busy}
+                  />
+                  <Button type="submit" size="sm" disabled={busy}>
+                    Save
+                  </Button>
+                </form>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

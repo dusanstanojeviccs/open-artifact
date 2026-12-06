@@ -354,16 +354,13 @@ select:focus-visible {
   color: var(--muted-foreground);
   margin-bottom: 28px;
 }
-.login [data-slot="label"],
-.modal form > [data-slot="label"],
-.share-result [data-slot="label"] {
+.login [data-slot="label"] {
   display: grid;
   gap: 10px;
   margin-bottom: 20px;
   font-size: 13px;
 }
-.login input,
-.modal input {
+.login input {
   min-height: 40px;
 }
 .login .primary {
@@ -613,87 +610,6 @@ footer {
   padding: 4px 8px;
   font-size: 12px;
 }
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  z-index: 10;
-}
-dialog.modal {
-  width: calc(100% - 32px);
-  max-width: 480px;
-  background: var(--background);
-  color: var(--foreground);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 26px;
-  margin: auto;
-  box-shadow: 0 20px 70px #0005;
-  max-height: 90dvh;
-  overflow: auto;
-}
-dialog.modal::backdrop {
-  background: #0009;
-}
-.modal-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-.modal h2 {
-  font-size: 21px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  margin: 0;
-}
-.modal > .muted {
-  font-size: 13px;
-  line-height: 1.7;
-  margin-block: 14px 24px;
-}
-.modal form > .checkbox {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 400;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.share-result {
-  margin-top: 24px;
-  background: var(--muted);
-  padding: 18px;
-  border-radius: 10px;
-}
-.share-result strong {
-  display: block;
-  margin-bottom: 16px;
-  font-size: 14px;
-}
-.share-result input {
-  font-family: monospace;
-  font-size: 11px;
-}
-.share-list {
-  margin-top: 24px;
-}
-.share-list > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding: 14px 0;
-  font-size: 13px;
-}
-.share-list small {
-  display: block;
-  color: var(--muted-foreground);
-  font-size: 11px;
-  margin-top: 4px;
-}
 .danger {
   color: var(--destructive);
   font-size: 12px;
@@ -705,6 +621,528 @@ dialog.modal::backdrop {
 }
 .quiet:hover {
   background: var(--muted);
+}
+.share-dialog[data-slot="dialog-content"] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 580px;
+  max-width: calc(100vw - 40px);
+  max-height: min(820px, 90dvh);
+  padding: 0;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--foreground);
+  overflow: hidden;
+  animation: none;
+  transition: none;
+}
+.share-handle {
+  display: none;
+}
+.share-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 20px 20px 24px;
+  flex-shrink: 0;
+}
+.share-thumbnail {
+  width: 54px;
+  flex: none;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.share-thumbnail .artifact-preview {
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+}
+.share-thumbnail .preview-fallback {
+  width: 22px;
+  height: 22px;
+}
+.share-header [data-slot="dialog-title"] {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-header button {
+  width: 36px;
+  height: 40px;
+  color: var(--muted-foreground);
+  flex: none;
+}
+.share-header button svg {
+  width: 18px;
+  height: 18px;
+}
+.share-tabs {
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+}
+.share-tabs > [data-slot="tabs-list"] {
+  width: auto;
+  margin: 0 24px 12px;
+  height: 44px;
+  padding: 3px;
+  border-radius: 10px;
+  flex: none;
+}
+.share-tabs [data-slot="tabs-trigger"] {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  border-radius: 8px;
+  transition:
+    background-color 120ms,
+    color 120ms;
+}
+.share-tabs [data-slot="tabs-trigger"][data-state="active"] {
+  color: var(--foreground);
+  background: var(--card);
+  border-color: var(--border);
+}
+.share-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px 24px 24px;
+  min-height: 0;
+  flex: 1;
+}
+.share-scroll [data-slot="tabs-content"] {
+  outline-offset: -2px;
+}
+.share-add {
+  margin: 0 0 28px;
+}
+.share-add input {
+  height: 46px;
+  background: var(--muted);
+  box-shadow: none;
+  border-color: transparent;
+  font-size: 14px;
+}
+.share-add-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+.share-add-controls > button {
+  height: 40px;
+}
+.share-people h3,
+.share-access h3 {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  margin: 0 0 12px;
+}
+.share-person {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 58px;
+}
+.share-person > button {
+  width: 28px;
+  margin-left: -6px;
+  flex: none;
+}
+.share-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.share-avatar svg {
+  width: 18px;
+  height: 18px;
+}
+.share-person-name {
+  flex: 1;
+  min-width: 0;
+}
+.share-person-name strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 450;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.share-person-name strong span,
+.share-owner {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.share-owner {
+  font-size: 13px;
+  padding-right: 6px;
+}
+.share-select {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.share-select select {
+  appearance: none;
+  padding: 9px 23px 9px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 13px;
+  max-width: 100%;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.share-select select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.share-select svg {
+  position: absolute;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.share-access {
+  margin-top: 28px;
+}
+.share-access-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.share-access-row > div {
+  min-width: 0;
+  flex: 1;
+}
+.share-access-row > .share-avatar {
+  margin-top: 3px;
+}
+.share-access-row .share-select select {
+  font-size: 15px;
+  padding-left: 0;
+}
+.share-access-row p {
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  color: var(--muted-foreground);
+}
+.share-public-permission {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-left: 48px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.share-footer {
+  display: block;
+  border-top: 1px solid var(--border);
+  padding: 18px 24px 24px;
+  flex: none;
+}
+.share-footer > p {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.share-primary[data-slot="button"] {
+  width: 100%;
+  height: 46px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 9px;
+  gap: 10px;
+  background: var(--muted);
+  color: var(--foreground);
+  box-shadow: none;
+}
+.share-primary[data-slot="button"]:hover {
+  background: var(--input);
+}
+.share-primary svg {
+  width: 17px;
+  height: 17px;
+}
+.share-error {
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+.share-invitation {
+  background: var(--muted);
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 24px;
+}
+.share-invitation-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.share-invitation-title strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.share-invitation p {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+.share-invitation label {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin: 12px 0 6px;
+}
+.share-invitation input {
+  font:
+    12px ui-monospace,
+    monospace;
+  background: var(--card);
+  width: 100%;
+}
+.share-invite-person select {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  margin-top: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+.share-confirm {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.share-confirm strong {
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.share-confirm p,
+.share-hint {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+  margin: 8px 0 16px;
+}
+.share-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.share-export legend {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  margin-bottom: 16px;
+}
+.share-export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 0;
+  cursor: pointer;
+}
+.share-export-option + .share-export-option {
+  border-top: 1px solid var(--border);
+}
+.share-export-option > input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--foreground);
+  flex: none;
+}
+.share-export-option > svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.share-export-option strong {
+  display: block;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.share-export-option small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+  margin-top: 4px;
+}
+.share-rename {
+  padding: 0 24px 20px;
+}
+.share-rename label {
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.share-rename > div {
+  display: flex;
+  gap: 8px;
+}
+.share-rename input {
+  min-width: 0;
+}
+.share-manual-copy {
+  display: block;
+  font-size: 13px;
+  margin-top: 16px;
+}
+.share-manual-copy textarea {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  min-height: 100px;
+  padding: 10px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  font:
+    12px/1.6 ui-monospace,
+    monospace;
+  background: var(--muted);
+}
+.public-name {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.public-name input {
+  width: 130px;
+  min-width: 0;
+}
+.public-link-error {
+  max-width: 440px;
+  margin: 20vh auto;
+  padding: 24px;
+}
+.public-link-error h1 {
+  font-size: 22px;
+  margin-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .share-dialog[data-slot="dialog-content"] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    transform: none;
+    translate: none;
+    width: 100%;
+    max-width: none;
+    height: min(740px, 88dvh);
+    max-height: 95dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+  }
+  .share-handle {
+    display: block;
+    width: 32px;
+    height: 4px;
+    background: var(--input);
+    border-radius: 3px;
+    flex: none;
+    margin: 10px auto 0;
+  }
+  .share-header {
+    padding: 14px 12px 16px 20px;
+    gap: 4px;
+  }
+  .share-thumbnail {
+    width: 40px;
+    margin-right: 6px;
+  }
+  .share-thumbnail .artifact-preview {
+    height: 27px;
+  }
+  .share-header [data-slot="dialog-title"] {
+    font-size: 15px;
+  }
+  .share-header button {
+    width: 36px;
+    height: 44px;
+  }
+  .share-tabs > [data-slot="tabs-list"] {
+    margin-inline: 20px;
+    height: 44px;
+  }
+  .share-scroll {
+    padding: 14px 20px 24px;
+  }
+  .share-add input {
+    font-size: 16px;
+  }
+  .share-add input::placeholder {
+    font-size: 13px;
+  }
+  .share-person {
+    gap: 8px;
+  }
+  .share-person > button {
+    width: 32px;
+    height: 44px;
+    margin-left: -4px;
+  }
+  .share-select select {
+    min-height: 44px;
+  }
+  .share-access-row .share-select select {
+    font-size: 14px;
+  }
+  .share-footer {
+    padding: 16px 20px max(24px, env(safe-area-inset-bottom));
+  }
+  .share-primary[data-slot="button"] {
+    height: 48px;
+  }
+  .share-invitation input,
+  .share-invite-person select,
+  .share-rename input,
+  .public-name input {
+    font-size: 16px;
+  }
+  .share-invitation input {
+    font-family: var(--font-sans);
+  }
+  .share-rename > div {
+    flex-wrap: wrap;
+  }
+  .share-rename input {
+    flex-basis: 100%;
+  }
 }
 .loading {
   padding: 40px;

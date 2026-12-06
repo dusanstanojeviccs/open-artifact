@@ -69,6 +69,7 @@ async fn run() -> Result<()> {
         work: Arc::new(Semaphore::new(8)),
         builds: Arc::new(Semaphore::new(2)),
         login_attempts: Arc::new(Mutex::new(vec![])),
+        public_attempts: Arc::new(Mutex::new(vec![])),
     };
     oauth::initialize(&app.store)?;
     app.store
@@ -102,7 +103,8 @@ async fn run() -> Result<()> {
             "/api/shares/{id}/redeem",
             post(redeem).layer(DefaultBodyLimit::max(8192)),
         )
-        .route("/api/shares/{id}", delete(revoke))
+        .route("/api/shares/{id}", delete(revoke).patch(update_share).layer(DefaultBodyLimit::max(8192)))
+        .route("/api/shares/{id}/rotate", post(rotate_share))
         .route("/api/artifacts/{id}", get(artifact))
         .route("/api/artifacts/{id}/bundle", get(bundle))
         .route(
@@ -110,12 +112,16 @@ async fn run() -> Result<()> {
             post(action).layer(DefaultBodyLimit::max(128 * 1024)),
         )
         .route("/api/artifacts/{id}/assets/{asset}", get(asset))
-        .route("/api/artifacts/{id}/shares", get(shares))
+        .route("/api/artifacts/{id}/shares", get(shares).post(create_shares).delete(revoke_all_shares).layer(DefaultBodyLimit::max(8192)))
+        .route("/api/artifacts/{id}/export", get(export_artifact))
+        .route("/api/artifacts/{id}/sharing", axum::routing::patch(set_general_access).layer(DefaultBodyLimit::max(8192)))
+        .route("/api/public/{id}/open", post(open_public).layer(DefaultBodyLimit::max(8192)))
         .route("/frame", get(frame))
         .route("/static/{file}", get(static_file))
         .route("/", get(index))
         .route("/a/{id}", get(index))
         .route("/s/{id}", get(index))
+        .route("/p/{id}", get(index))
         .layer(DefaultBodyLimit::max(
             app.config.max_asset_bytes.saturating_mul(4) / 3 + 4 * 1024 * 1024,
         ))
@@ -376,6 +382,126 @@ async fn shares(
 ) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
     Ok(Json(app.blocking(move |s| s.shares(&id)).await?))
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShareRecipients {
+    names: Vec<String>,
+    can_edit: bool,
+}
+async fn create_shares(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<ShareRecipients>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(
+        app.blocking(move |s| s.create_shares(&id, &body.names, body.can_edit))
+            .await?,
+    ))
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SharePermission {
+    can_edit: bool,
+}
+async fn update_share(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<SharePermission>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(
+        app.blocking(move |s| s.update_share(&id, body.can_edit))
+            .await?,
+    ))
+}
+async fn rotate_share(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.blocking(move |s| s.rotate_share(&id)).await?))
+}
+async fn revoke_all_shares(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.blocking(move |s| s.revoke_all_shares(&id)).await?))
+}
+async fn export_artifact(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Response> {
+    auth::owner(&app, &headers).await?;
+    let source = match q.get("format").map(String::as_str).unwrap_or("source") {
+        "source" => true,
+        "state" => false,
+        _ => return Err(Error::bad("Export format must be source or state")),
+    };
+    let v = version(&q)?;
+    let filename = format!(
+        "open-artifact-{}-{}.json",
+        store::uuid(&id)?,
+        if source { "source" } else { "state" }
+    );
+    let value = app.blocking(move |s| s.export(&id, v, source)).await?;
+    Ok((
+        [(
+            "content-disposition",
+            format!("attachment; filename=\"{filename}\""),
+        )],
+        Json(value),
+    )
+        .into_response())
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GeneralAccess {
+    mode: String,
+    #[serde(default)]
+    can_edit: bool,
+}
+async fn set_general_access(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<GeneralAccess>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(
+        app.blocking(move |s| s.set_general_access(&id, &body.mode, body.can_edit))
+            .await?,
+    ))
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicVisitor {
+    name: String,
+}
+async fn open_public(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(body): Json<PublicVisitor>,
+) -> Result<Response> {
+    auth::throttle_public(&app)?;
+    let (artifact_id, token) = app
+        .blocking(move |s| s.open_public(&id, &body.name))
+        .await?;
+    Ok(auth::session_response(
+        &app,
+        &format!("oa_share_{artifact_id}"),
+        &format!("/api/artifacts/{artifact_id}"),
+        &token,
+        json!({"artifact_id":artifact_id}),
+    ))
 }
 async fn index(State(app): State<App>) -> Result<Response> {
     file(&app, "index.html", "text/html; charset=utf-8").await

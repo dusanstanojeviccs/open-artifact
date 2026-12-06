@@ -119,7 +119,9 @@ Library thumbnails use the same sandbox with a separate read-only bridge. They r
 
 An approved MCP client or optional owner API token can create and modify any artifact. Share codes are bearer credentials with owner-assigned names, not verified identities. Read-only shares cannot run actions; editable shares can run any registered action unless the action checks a finer rule. All viewers can read the complete state.
 
-This is a single-owner server with limited share recipients. QuickJS and SQLite run in the Rust process; this is not a separate OS container per artifact. Frontend JavaScript has no CPU quota. Keep dependencies patched, and do not treat it as hostile public multi-tenant code hosting.
+This is a single-owner server. Named guests need an access code; public links grant access without one when the owner enables them. All visitors can read the artifact’s saved data, and those with **Can interact** permission can run its registered actions. They cannot change code or manage sharing.
+
+QuickJS and SQLite run in the Rust process; this is not a separate OS container per artifact. Frontend JavaScript has no CPU quota. Keep dependencies patched, and do not treat it as hostile public multi-tenant code hosting.
 
 ## Find the code
 

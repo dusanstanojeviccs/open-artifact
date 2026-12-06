@@ -71,14 +71,29 @@ pub fn session_response(
     ([("set-cookie", cookie)], Json(data)).into_response()
 }
 pub fn throttle(app: &App) -> Result<()> {
-    let mut attempts = app.login_attempts.lock().map_err(Error::internal)?;
+    throttle_attempts(
+        &app.login_attempts,
+        30,
+        "Too many sign-in attempts; wait a minute",
+    )
+}
+pub fn throttle_public(app: &App) -> Result<()> {
+    // Opening a public link must not consume the owner's sign-in budget.
+    throttle_attempts(
+        &app.public_attempts,
+        120,
+        "Too many visitors; try again in a minute",
+    )
+}
+fn throttle_attempts(
+    attempts: &std::sync::Mutex<Vec<std::time::Instant>>,
+    limit: usize,
+    message: &str,
+) -> Result<()> {
+    let mut attempts = attempts.lock().map_err(Error::internal)?;
     attempts.retain(|t| t.elapsed().as_secs() < 60);
-    if attempts.len() >= 30 {
-        return Err(Error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too many sign-in attempts; wait a minute".into(),
-            None,
-        ));
+    if attempts.len() >= limit {
+        return Err(Error(StatusCode::TOO_MANY_REQUESTS, message.into(), None));
     }
     attempts.push(std::time::Instant::now());
     Ok(())

@@ -14,6 +14,7 @@ pub struct App {
     pub work: Arc<Semaphore>,
     pub builds: Arc<Semaphore>,
     pub login_attempts: Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
+    pub public_attempts: Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
 }
 impl App {
     pub async fn blocking<T: Send + 'static>(

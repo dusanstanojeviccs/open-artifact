@@ -11,7 +11,7 @@ import "./theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import ShareDialog from "./share-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 function Brand() {
@@ -123,151 +123,10 @@ function Login({ onLogin, share }) {
     </div>
   );
 }
-function ShareDialog({ id, onClose }) {
-  const dialog = useRef(null);
-  const [error, setError] = useState(""),
-    [created, setCreated] = useState(null),
-    [shares, setShares] = useState([]),
-    [busy, setBusy] = useState(false);
-  const load = () =>
-    api(`/api/artifacts/${id}/shares`)
-      .then((d) => setShares(d.shares))
-      .catch((e) => setError(e.message));
-  useEffect(() => {
-    const opener = document.activeElement;
-    dialog.current.showModal();
-    load();
-    return () => {
-      opener?.focus();
-    };
-  }, []);
-  async function submit(e) {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    setBusy(true);
-    setError("");
-    try {
-      setCreated(
-        await tool("create_share", {
-          artifact_id: id,
-          name: f.get("name"),
-          can_edit: f.get("edit") === "on",
-        }),
-      );
-      await load();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <dialog
-        ref={dialog}
-        className="modal"
-        aria-labelledby="share-title"
-        onCancel={onClose}
-      >
-        <div className="modal-title">
-          <h2 id="share-title">Share this artifact</h2>
-          <Button
-            className="quiet"
-            onClick={onClose}
-            aria-label="Close sharing"
-          >
-            ✕
-          </Button>
-        </div>
-        <p className="muted">
-          Give each person their own access code and identity. Everyone with
-          access sees the same saved data.
-        </p>
-        <form onSubmit={submit}>
-          <Label>
-            Recipient name
-            <Input
-              name="name"
-              maxLength={80}
-              required
-              placeholder="e.g. Alex"
-            />
-          </Label>
-          <Label className="checkbox">
-            <Checkbox name="edit" defaultChecked />
-            Allow actions that change shared state
-          </Label>
-          <Button className="primary" disabled={busy}>
-            Create access code
-          </Button>
-        </form>
-        <ErrorMessage error={error} />
-        {created && (
-          <div className="share-result">
-            <strong>Ready for {created.name}</strong>
-            <Label>
-              Link
-              <Input
-                readOnly
-                value={`${location.origin}${created.url}`}
-                onFocus={(e) => e.target.select()}
-              />
-            </Label>
-            <Label>
-              Private access code
-              <Input
-                readOnly
-                value={created.code}
-                onFocus={(e) => e.target.select()}
-              />
-            </Label>
-            <p className="fine">
-              Copy this code now. It cannot be shown again.
-            </p>
-          </div>
-        )}
-        <div className="share-list">
-          {shares
-            .filter((s) => !s.revoked)
-            .map((s) => (
-              <div key={s.share_id}>
-                <span>
-                  {s.name}
-                  <small>{s.can_edit ? "Can interact" : "View only"}</small>
-                </span>
-                <Button
-                  className="quiet danger"
-                  onClick={async () => {
-                    try {
-                      await api(
-                        `/api/shares/${s.share_id}`,
-                        undefined,
-                        "DELETE",
-                      );
-                      await load();
-                    } catch (e) {
-                      setError(e.message);
-                    }
-                  }}
-                >
-                  Revoke
-                </Button>
-              </div>
-            ))}
-        </div>
-      </dialog>
-    </div>
-  );
-}
 function query() {
   return Object.fromEntries(new URLSearchParams(location.search));
 }
-function Viewer({ id, onUnauthorized }) {
+function Viewer({ id, onUnauthorized, onName }) {
   const [data, setData] = useState(null),
     [bundle, setBundle] = useState(""),
     [error, setError] = useState(""),
@@ -577,7 +436,10 @@ function Viewer({ id, onUnauthorized }) {
           setUpdated(true);
           return;
         }
-        if (d.revision > live.current.revision) {
+        if (
+          d.revision > live.current.revision ||
+          d.can_edit !== live.current.can_edit
+        ) {
           live.current = d;
           setData(d);
           send({ type: "snapshot", snapshot: snapshot(d) });
@@ -614,6 +476,7 @@ function Viewer({ id, onUnauthorized }) {
         onFullscreen={toggleFullscreen}
         fullButton={fullButton}
         portal={viewer.current}
+        onName={onName}
       />
       {updated && (
         <div className="notice">
@@ -648,8 +511,78 @@ function Viewer({ id, onUnauthorized }) {
         <span>{connection}</span>
         <span>Revision {data?.revision ?? "—"} · Open Artifact</span>
       </footer>
-      {sharing && <ShareDialog id={id} onClose={() => setSharing(false)} />}
+      {sharing && data && (
+        <ShareDialog
+          id={id}
+          data={data}
+          portal={viewer.current}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
+  );
+}
+function PublicArtifact({ link }) {
+  const [id, setId] = useState(sessionStorage.getItem(`public:${link}`));
+  const [error, setError] = useState(""),
+    [retry, setRetry] = useState(0),
+    [identity, setIdentity] = useState(0);
+  useEffect(() => {
+    if (id) return;
+    let active = true;
+    api(`/api/public/${link}/open`, { name: "Guest" })
+      .then((result) => {
+        if (!active) return;
+        sessionStorage.setItem(`public:${link}`, result.artifact_id);
+        setId(result.artifact_id);
+      })
+      .catch((e) => {
+        if (active)
+          setError(
+            e.status === 404
+              ? "The owner has turned off this link."
+              : e.message,
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [id, retry, link]);
+  if (error)
+    return (
+      <main className="public-link-error">
+        <h1>This link is unavailable</h1>
+        <p>{error}</p>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setError("");
+            setRetry((n) => n + 1);
+          }}
+        >
+          Try again
+        </Button>
+      </main>
+    );
+  if (!id)
+    return (
+      <div className="loading" role="status">
+        Opening artifact…
+      </div>
+    );
+  return (
+    <Viewer
+      key={identity}
+      id={id}
+      onUnauthorized={() => {
+        sessionStorage.removeItem(`public:${link}`);
+        setId(null);
+      }}
+      onName={async (name) => {
+        await api(`/api/public/${link}/open`, { name });
+        setIdentity((n) => n + 1);
+      }}
+    />
   );
 }
 function App() {
@@ -660,11 +593,12 @@ function App() {
       share ? sessionStorage.getItem(`share:${share}`) : null,
     );
   useEffect(() => {
-    if (!share)
+    if (!share && parts[1] !== "p")
       api("/api/me")
         .then(setUser)
         .catch(() => setUser(null));
   }, []);
+  if (parts[1] === "p") return <PublicArtifact link={parts[2]} />;
   if (share) {
     if (!sharedId)
       return (

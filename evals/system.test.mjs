@@ -941,11 +941,15 @@ test(
         assert.match(bridge, /not available/);
         await page.getByRole("button", { name: "Share", exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
-        await page.getByLabel("Recipient name").fill("Browser Guest");
         await page
-          .getByRole("button", { name: "Create access code", exact: true })
+          .getByLabel("Add people", { exact: true })
+          .fill("Browser Guest");
+        await page
+          .getByRole("button", { name: "Add people", exact: true })
           .click();
-        await expect(page.getByText("Ready for Browser Guest")).toBeVisible();
+        await expect(
+          page.getByText("For Browser Guest", { exact: true }),
+        ).toBeVisible();
         await page.getByLabel("Close sharing").click();
         await page.getByRole("button", { name: /^Artifact menu:/ }).click();
         await page.getByRole("menuitem", { name: "Version history" }).click();

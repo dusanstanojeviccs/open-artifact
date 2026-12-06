@@ -1,0 +1,714 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+test("sharing, public links and export", { timeout: 180000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "oa-sharing-"));
+  const socket = createServer();
+  await new Promise((r) => socket.listen(0, "127.0.0.1", r));
+  const port = socket.address().port;
+  await new Promise((r) => socket.close(r));
+  const origin = `http://127.0.0.1:${port}`,
+    token = randomBytes(32).toString("hex"),
+    password = randomBytes(20).toString("hex");
+  const server = spawn(resolve("target/debug/open-artifact"), [], {
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      PUBLIC_URL: origin,
+      DATA_DIR: dir,
+      ARTIFACT_USERNAME: "Dusan",
+      ARTIFACT_PASSWORD: password,
+      ARTIFACT_API_TOKEN: token,
+      ALLOW_OUTSIDE_REQUESTS: "false",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let browser,
+    log = "";
+  server.stdout.on("data", (x) => (log += x));
+  server.stderr.on("data", (x) => (log += x));
+  t.after(async () => {
+    await browser?.close();
+    if (server.exitCode === null) {
+      const exited = new Promise((r) => server.once("exit", r));
+      server.kill("SIGTERM");
+      await exited;
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+  let ready = false;
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(origin + "/healthz")).ok) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await delay(50);
+  }
+  assert.ok(ready, log);
+  async function req(
+    path,
+    { method = "GET", body, owner = true, cookie, headers = {} } = {},
+  ) {
+    return fetch(origin + path, {
+      method,
+      headers: {
+        ...(owner ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(cookie ? { Cookie: cookie, Origin: origin } : {}),
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+  async function ok(path, options) {
+    const r = await req(path, options),
+      d = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(d));
+    return d;
+  }
+  const tool = (name, args) =>
+    ok(`/api/tools/${name}`, { method: "POST", body: args });
+  const artifact = await tool("create_artifact", {
+    title: "Form & Field — design review",
+    source: `import {useArtifact} from '@artifact/sdk'; export default function App(){const {state,actor,can_edit,action}=useArtifact();return <main style={{padding:40}}><h1>Design review</h1><p>{actor.name}</p><p>Saved: {state.count}</p><button disabled={!can_edit} onClick={()=>action('save',{})}>Save choice</button></main>}`,
+    initial_state: { count: 0 },
+    actions: {
+      save: {
+        source: "state.count++; state.by=actor.name; return state;",
+        input_schema: { type: "object", additionalProperties: false },
+      },
+    },
+  });
+  const id = artifact.artifact_id;
+  const other = await tool("create_artifact", {
+    title: "Separate artifact",
+    source: "export default ()=>null",
+    initial_state: { private: "Never export this" },
+  });
+  const image =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6FjIAAAAASUVORK5CYII=";
+  await tool("upload_asset", {
+    artifact_id: id,
+    expected_version: 1,
+    name: "sample.png",
+    mime: "image/png",
+    data_base64: image,
+  });
+  let share, guestCookie, publicLink, publicCookie;
+  const redeem = async (s) => {
+    const r = await req(`/api/shares/${s.share_id}/redeem`, {
+      method: "POST",
+      body: { code: s.code },
+      owner: false,
+    });
+    assert.equal(r.status, 200);
+    return r.headers.get("set-cookie").split(";")[0];
+  };
+  const save = (cookie) =>
+    req(`/api/artifacts/${id}/actions`, {
+      method: "POST",
+      owner: false,
+      cookie,
+      body: {
+        action: "save",
+        input: {},
+        expected_revision: 0,
+        expected_version: 2,
+        request_id: randomUUID(),
+      },
+    });
+  await t.test(
+    "batch creation is atomic; permissions and replacement codes affect active sessions",
+    async () => {
+      assert.equal(
+        (
+          await req(`/api/artifacts/${id}/shares`, {
+            method: "POST",
+            body: { names: ["Valid", "x".repeat(81)], can_edit: false },
+          })
+        ).status,
+        400,
+      );
+      assert.deepEqual((await ok(`/api/artifacts/${id}/shares`)).shares, []);
+      const result = await ok(`/api/artifacts/${id}/shares`, {
+        method: "POST",
+        body: { names: ["Alex", "Maya"], can_edit: true },
+      });
+      [share] = result.shares;
+      assert.notEqual(share.code, result.shares[1].code);
+      guestCookie = await redeem(share);
+      assert.equal(
+        (
+          await ok(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: guestCookie,
+          })
+        ).can_edit,
+        true,
+      );
+      await ok(`/api/shares/${share.share_id}`, {
+        method: "PATCH",
+        body: { can_edit: false },
+      });
+      assert.equal((await save(guestCookie)).status, 403);
+      assert.equal(
+        (
+          await ok(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: guestCookie,
+          })
+        ).can_edit,
+        false,
+      );
+      const rotated = await ok(`/api/shares/${share.share_id}/rotate`, {
+        method: "POST",
+        body: {},
+      });
+      assert.notEqual(rotated.code, share.code);
+      assert.equal(
+        (
+          await req(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: guestCookie,
+          })
+        ).status,
+        401,
+      );
+      assert.equal(
+        (
+          await req(`/api/shares/${share.share_id}/redeem`, {
+            method: "POST",
+            owner: false,
+            body: { code: share.code },
+          })
+        ).status,
+        401,
+      );
+      guestCookie = await redeem(rotated);
+      const listing = await ok(`/api/artifacts/${id}/shares`);
+      assert.ok(!JSON.stringify(listing).includes(rotated.code));
+      assert.ok(!JSON.stringify(listing).includes("code_hash"));
+      assert.equal(
+        (
+          await req(`/api/shares/${share.share_id}`, {
+            method: "PATCH",
+            body: { can_edit: "yes" },
+          })
+        ).status,
+        422,
+      );
+    },
+  );
+  await t.test(
+    "public links are opt-in, view-only by default, isolated and revocable",
+    async () => {
+      publicLink = await ok(`/api/artifacts/${id}/sharing`, {
+        method: "PATCH",
+        body: { mode: "public" },
+      });
+      assert.equal(publicLink.can_edit, false);
+      const linkId = publicLink.url.split("/").at(-1);
+      const opened = await req(`/api/public/${linkId}/open`, {
+        method: "POST",
+        body: { name: "Robin" },
+        owner: false,
+      });
+      assert.equal(opened.status, 200);
+      publicCookie = opened.headers.get("set-cookie").split(";")[0];
+      const state = await ok(`/api/artifacts/${id}`, {
+        owner: false,
+        cookie: publicCookie,
+      });
+      assert.equal(state.actor.name, "Robin");
+      assert.equal(state.can_edit, false);
+      for (const field of ["source", "components", "actions"])
+        assert.ok(!(field in state.spec));
+      assert.equal((await save(publicCookie)).status, 403);
+      assert.equal(
+        (
+          await req(`/api/artifacts/${other.artifact_id}`, {
+            owner: false,
+            cookie: publicCookie,
+          })
+        ).status,
+        401,
+      );
+      await ok(`/api/artifacts/${id}/sharing`, {
+        method: "PATCH",
+        body: { mode: "public", can_edit: true },
+      });
+      assert.equal((await save(publicCookie)).status, 200);
+      await ok(`/api/artifacts/${id}/sharing`, {
+        method: "PATCH",
+        body: { mode: "invited" },
+      });
+      assert.equal(
+        (
+          await req(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: publicCookie,
+          })
+        ).status,
+        401,
+      );
+      assert.equal(
+        (
+          await req(`/api/public/${linkId}/open`, {
+            method: "POST",
+            owner: false,
+            body: { name: "Robin" },
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await req(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: guestCookie,
+          })
+        ).status,
+        200,
+      );
+      const replacement = await ok(`/api/artifacts/${id}/sharing`, {
+        method: "PATCH",
+        body: { mode: "public" },
+      });
+      assert.notEqual(replacement.url, publicLink.url);
+      assert.equal(
+        (
+          await req(`/api/artifacts/${id}`, {
+            owner: false,
+            cookie: publicCookie,
+          })
+        ).status,
+        401,
+      );
+      publicLink = replacement;
+    },
+  );
+  await t.test(
+    "only owners manage access or export; exports contain this version and assets without credentials",
+    async () => {
+      const publicOpened = await req(
+        `/api/public/${publicLink.url.split("/").at(-1)}/open`,
+        { method: "POST", body: { name: "Lee" }, owner: false },
+      );
+      assert.equal(publicOpened.status, 200);
+      const currentPublicCookie = publicOpened.headers
+        .get("set-cookie")
+        .split(";")[0];
+      const endpoints = [
+        [`/api/artifacts/${id}/shares`, "GET"],
+        [
+          `/api/artifacts/${id}/shares`,
+          "POST",
+          { names: ["Intruder"], can_edit: true },
+        ],
+        [`/api/artifacts/${id}/shares`, "DELETE"],
+        [`/api/artifacts/${id}/sharing`, "PATCH", { mode: "public" }],
+        [`/api/shares/${share.share_id}`, "PATCH", { can_edit: true }],
+        [`/api/shares/${share.share_id}/rotate`, "POST", {}],
+        [`/api/artifacts/${id}/export`, "GET"],
+      ];
+      for (const [path, method, body] of endpoints) {
+        assert.equal(
+          (await req(path, { method, body, owner: false })).status,
+          401,
+          path,
+        );
+        assert.equal(
+          (await req(path, { method, body, owner: false, cookie: guestCookie }))
+            .status,
+          401,
+          path,
+        );
+        assert.equal(
+          (
+            await req(path, {
+              method,
+              body,
+              headers: { Origin: "https://attacker.example" },
+            })
+          ).status,
+          403,
+          path,
+        );
+        assert.equal(
+          (
+            await req(path, {
+              method,
+              body,
+              owner: false,
+              cookie: currentPublicCookie,
+            })
+          ).status,
+          401,
+          path,
+        );
+      }
+      const r = await req(
+          `/api/artifacts/${id}/export?format=source&version=2`,
+        ),
+        exported = await r.json();
+      assert.match(r.headers.get("content-disposition"), /^attachment;/);
+      assert.equal(r.headers.get("cache-control"), "no-store");
+      assert.equal(exported.version, 2);
+      assert.equal(exported.state.count, 1);
+      assert.equal(exported.state.by, "Robin");
+      assert.equal(exported.assets[0].data_base64, image);
+      assert.ok(exported.spec.source);
+      assert.ok(exported.spec.components);
+      assert.ok(exported.spec.actions.save);
+      const serialized = JSON.stringify(exported);
+      for (const secret of [
+        token,
+        password,
+        share.code,
+        "Never export this",
+        other.artifact_id,
+      ])
+        assert.ok(!serialized.includes(secret));
+      const old = await ok(`/api/artifacts/${id}/export?version=1`);
+      assert.equal(old.assets.length, 0);
+      assert.equal(old.state.count, 1);
+      const state = await ok(`/api/artifacts/${id}/export?format=state`);
+      assert.equal(state.state.count, 1);
+      assert.ok(!state.spec);
+      assert.ok(!state.assets);
+      assert.equal(
+        (await req(`/api/artifacts/${id}/export?format=zip`)).status,
+        400,
+      );
+    },
+  );
+
+  browser = await chromium.launch({
+    headless: true,
+    ...(existsSync("/usr/bin/chromium")
+      ? { executablePath: "/usr/bin/chromium" }
+      : {}),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 960 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  assert.ok(
+    (
+      await context.request.post(origin + "/api/login", {
+        data: { username: "Dusan", password },
+        headers: { Origin: origin },
+      })
+    ).ok(),
+  );
+  const page = await context.newPage(),
+    errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await mkdir("evals/results", { recursive: true });
+  await t.test(
+    "share sheet supports invitations, permissions, clipboard, export and responsive accessible layouts",
+    async () => {
+      await ok(`/api/artifacts/${id}/sharing`, {
+        method: "PATCH",
+        body: { mode: "private" },
+      });
+      await page.goto(`${origin}/a/${id}`);
+      await page.getByRole("button", { name: "Share", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(
+        dialog.getByRole("tab", { name: "Share", exact: true }),
+      ).toBeFocused();
+      await expect(
+        dialog.getByRole("combobox", { name: "General access", exact: true }),
+      ).toHaveValue("private");
+      await dialog
+        .getByRole("button", { name: "Copy private link", exact: true })
+        .click();
+      assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        `${origin}/a/${id}`,
+      );
+      for (const width of [375, 768, 1280, 1920])
+        for (const theme of ["light", "dark"]) {
+          await page.setViewportSize({ width, height: 960 });
+          await page.evaluate(
+            (theme) =>
+              document.documentElement.classList.toggle(
+                "dark",
+                theme === "dark",
+              ),
+            theme,
+          );
+          await page.evaluate(() =>
+            Promise.all(
+              document.getAnimations().map((a) => a.finished.catch(() => {})),
+            ),
+          );
+          await expect
+            .poll(() =>
+              dialog
+                .boundingBox()
+                .then((b) => b.x >= 0 && b.x + b.width <= width + 1),
+            )
+            .toBe(true);
+          assert.deepEqual(
+            (
+              await new AxeBuilder({ page })
+                .include('[role="dialog"]')
+                .analyze()
+            ).violations,
+            [],
+          );
+          await page.screenshot({
+            path: `evals/results/share-${width}-${theme}.png`,
+          });
+        }
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.evaluate(
+        () => (document.documentElement.style.fontSize = "30px"),
+      );
+      const scaled = await dialog.boundingBox();
+      assert.ok(scaled.x >= 0 && scaled.x + scaled.width <= 376);
+      await expect(
+        dialog.getByRole("button", { name: "Close sharing" }),
+      ).toBeInViewport();
+      await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+      await page.setViewportSize({ width: 1280, height: 960 });
+      await dialog.getByLabel("Add people", { exact: true }).fill("Alex, Maya");
+      await dialog
+        .getByRole("button", { name: "Add people", exact: true })
+        .click();
+      await expect(
+        dialog.getByRole("region", { name: "New invitation" }),
+      ).toBeVisible();
+      await dialog
+        .getByRole("button", { name: "Copy invitation", exact: true })
+        .click();
+      assert.match(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        /Access code: [a-f0-9]{64}/,
+      );
+      await dialog
+        .getByLabel("Recipient", { exact: true })
+        .selectOption({ label: "Maya" });
+      await expect(dialog.getByRole("status")).toHaveText(
+        "Invitation for Maya",
+      );
+      await dialog.getByRole("button", { name: "Done", exact: true }).click();
+      await dialog
+        .getByLabel("Permission for Alex", { exact: true })
+        .selectOption("interact");
+      await expect(
+        dialog.getByLabel("Permission for Alex", { exact: true }),
+      ).toHaveValue("interact");
+      await dialog
+        .getByRole("button", { name: "Access options for Alex" })
+        .click();
+      await page
+        .getByRole("menuitem", { name: "New access code", exact: true })
+        .click();
+      await dialog
+        .getByRole("button", { name: "Replace code", exact: true })
+        .click();
+      await expect(dialog.getByText("For Alex", { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: "Done", exact: true }).click();
+      await dialog.getByRole("tab", { name: "Export", exact: true }).click();
+      const downloading = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Download JSON" }).click();
+      const download = await downloading,
+        exported = JSON.parse(await readFile(await download.path(), "utf8"));
+      assert.equal(exported.artifact_id, id);
+      assert.equal(exported.assets[0].data_base64, image);
+      await dialog.getByRole("radio", { name: /Saved data/ }).check();
+      const stateDownloading = page.waitForEvent("download");
+      await dialog.getByRole("button", { name: "Download JSON" }).click();
+      const stateDownload = await stateDownloading,
+        state = JSON.parse(await readFile(await stateDownload.path(), "utf8"));
+      assert.ok(!state.spec);
+      await dialog.getByRole("tab", { name: "Share", exact: true }).click();
+      await page.evaluate(() => {
+        window.savedWriteText = navigator.clipboard.writeText;
+        navigator.clipboard.writeText = async () => {
+          throw Error("Clipboard blocked");
+        };
+      });
+      await dialog
+        .getByRole("button", { name: "Copy private link", exact: true })
+        .click();
+      await expect(dialog.getByLabel("Select and copy this text")).toHaveValue(
+        `${origin}/a/${id}`,
+      );
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = window.savedWriteText;
+        delete window.savedWriteText;
+      });
+      await page.keyboard.press("Escape");
+      await expect(dialog).not.toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Share", exact: true }),
+      ).toBeFocused();
+    },
+  );
+  await t.test(
+    "public visitor opens without a code, can set a name, and loses access when restricted",
+    async () => {
+      await page.goto(`${origin}/a/${id}`);
+      await page.getByRole("button", { name: "Share", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog
+        .getByRole("combobox", { name: "General access", exact: true })
+        .selectOption("public");
+      await dialog
+        .getByRole("button", { name: "Enable link sharing", exact: true })
+        .click();
+      await expect(
+        dialog.getByRole("combobox", { name: "General access", exact: true }),
+      ).toHaveValue("public");
+      await dialog
+        .getByRole("button", { name: "Copy link", exact: true })
+        .click();
+      const publicUrl = await page.evaluate(() =>
+        navigator.clipboard.readText(),
+      );
+      const visitorContext = await browser.newContext(),
+        visitor = await visitorContext.newPage();
+      await visitor.goto(publicUrl);
+      const frame = visitor.frameLocator(
+        'iframe[title="Form & Field — design review"]',
+      );
+      await expect(
+        frame.getByRole("heading", { name: "Design review" }),
+      ).toBeVisible();
+      await expect(
+        frame.getByRole("button", { name: "Save choice" }),
+      ).toBeDisabled();
+      assert.equal(
+        await visitor
+          .getByRole("button", { name: "Share", exact: true })
+          .count(),
+        0,
+      );
+      await visitor
+        .getByRole("button", { name: "Guest · View only", exact: true })
+        .click();
+      await visitor.getByLabel("Your name", { exact: true }).fill("Sam");
+      await visitor.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(frame.getByText("Sam", { exact: true })).toBeVisible();
+      await dialog
+        .getByLabel("Public link permission")
+        .selectOption("interact");
+      await expect(
+        frame.getByRole("button", { name: "Save choice" }),
+      ).toBeEnabled({ timeout: 10000 });
+      await frame.getByRole("button", { name: "Save choice" }).click();
+      await expect(frame.getByText("Saved: 2", { exact: true })).toBeVisible();
+      await dialog.getByLabel("Public link permission").selectOption("view");
+      await expect(
+        frame.getByRole("button", { name: "Save choice" }),
+      ).toBeDisabled({ timeout: 10000 });
+      await dialog
+        .getByRole("combobox", { name: "General access", exact: true })
+        .selectOption("invited");
+      await expect(
+        visitor.getByText("Access revoked", { exact: true }),
+      ).toBeVisible({ timeout: 10000 });
+      await visitor.reload();
+      await expect(
+        visitor.getByRole("heading", { name: "This link is unavailable" }),
+      ).toBeVisible();
+      await visitorContext.close();
+      await dialog
+        .getByRole("combobox", { name: "General access", exact: true })
+        .selectOption("private");
+      await dialog
+        .getByRole("button", { name: "Remove access", exact: true })
+        .click();
+      await expect(
+        dialog.getByRole("combobox", { name: "General access", exact: true }),
+      ).toHaveValue("private");
+      assert.equal(
+        (await ok(`/api/artifacts/${id}/shares`)).shares.filter(
+          (s) => !s.revoked,
+        ).length,
+        0,
+      );
+      await dialog.getByRole("button", { name: "Rename artifact" }).click();
+      await dialog
+        .getByLabel("Artifact name", { exact: true })
+        .fill("Design review — final");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: "Design review — final",
+          exact: true,
+        }),
+      ).toBeVisible();
+      assert.deepEqual(errors, []);
+    },
+  );
+  await t.test(
+    "failed access loads can be retried without presenting an empty people list",
+    async () => {
+      await page.route(`**/api/artifacts/${id}/shares`, (r) =>
+        r.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Sharing is temporarily unavailable" }),
+        }),
+      );
+      await page.getByRole("button", { name: "Share", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(
+        dialog.getByText("Sharing is temporarily unavailable", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        dialog.getByLabel("Add people", { exact: true }),
+      ).toBeDisabled();
+      await page.unroute(`**/api/artifacts/${id}/shares`);
+      await dialog
+        .getByRole("button", { name: "Try again", exact: true })
+        .click();
+      await expect(
+        dialog.getByLabel("Add people", { exact: true }),
+      ).toBeEnabled();
+      await dialog.getByRole("button", { name: "Close sharing" }).click();
+    },
+  );
+  await t.test(
+    "public traffic is rate limited separately from owner login",
+    async () => {
+      let response;
+      for (let i = 0; i < 121; i++)
+        response = await req(`/api/public/${randomUUID()}/open`, {
+          method: "POST",
+          owner: false,
+          body: { name: "Guest" },
+        });
+      assert.equal(response.status, 429);
+      assert.equal(
+        (
+          await req("/api/login", {
+            method: "POST",
+            owner: false,
+            body: { username: "Dusan", password },
+          })
+        ).status,
+        200,
+      );
+    },
+  );
+});

@@ -231,6 +231,9 @@ impl Store {
             CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id), name TEXT NOT NULL, code_hash TEXT NOT NULL, can_edit INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, share_id TEXT REFERENCES shares(id), expires INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+            CREATE TABLE IF NOT EXISTS public_links(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id), id TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL, can_edit INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS public_sessions(token_hash TEXT PRIMARY KEY, link_id TEXT NOT NULL, actor_id TEXT NOT NULL, name TEXT NOT NULL, expires INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS public_sessions_expiry ON public_sessions(expires);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         ")?;
         let columns = store
@@ -692,24 +695,182 @@ impl Store {
         Ok(response)
     }
     pub fn create_share(&self, id: &str, name: &str, can_edit: bool) -> Result<Value> {
+        let mut result = self.create_shares(id, &[name.to_owned()], can_edit)?;
+        Ok(result["shares"][0].take())
+    }
+    pub fn create_shares(&self, id: &str, names: &[String], can_edit: bool) -> Result<Value> {
         self.artifact(id)?;
-        let name = name.trim();
-        if name.is_empty() || name.len() > 80 {
-            return Err(Error::bad("Recipient name must be 1–80 bytes"));
+        if names.is_empty() || names.len() > 20 {
+            return Err(Error::bad("Add between 1 and 20 people at a time"));
         }
-        let share_id = Uuid::new_v4().to_string();
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut shares = Vec::new();
+        for name in names {
+            let name = name.trim();
+            if name.is_empty() || name.len() > 80 || name.chars().any(char::is_control) {
+                return Err(Error::bad(
+                    "Recipient name must be 1–80 bytes without control characters",
+                ));
+            }
+            let share_id = Uuid::new_v4().to_string();
+            let code = token();
+            tx.execute("INSERT INTO shares(id,artifact_id,name,code_hash,can_edit,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![share_id,id,name,hash(&code),can_edit,now()])?;
+            shares.push(json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}")}));
+        }
+        tx.commit()?;
+        Ok(json!({"shares":shares}))
+    }
+    pub fn update_share(&self, share_id: &str, can_edit: bool) -> Result<Value> {
+        if self.catalog()?.execute(
+            "UPDATE shares SET can_edit=?1 WHERE id=?2 AND revoked=0",
+            params![can_edit, uuid(share_id)?],
+        )? == 0
+        {
+            return Err(Error::missing());
+        }
+        Ok(json!({"share_id":share_id,"can_edit":can_edit}))
+    }
+    pub fn rotate_share(&self, share_id: &str) -> Result<Value> {
+        let share_id = uuid(share_id)?;
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let (id, name, can_edit): (String, String, bool) = tx
+            .query_row(
+                "SELECT artifact_id,name,can_edit FROM shares WHERE id=?1 AND revoked=0",
+                [&share_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?
+            .ok_or_else(Error::missing)?;
         let code = token();
-        self.catalog()?.execute("INSERT INTO shares(id,artifact_id,name,code_hash,can_edit,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![share_id,id,name,hash(&code),can_edit,now()])?;
+        tx.execute(
+            "UPDATE shares SET code_hash=?1 WHERE id=?2",
+            params![hash(&code), share_id],
+        )?;
+        tx.execute("DELETE FROM sessions WHERE share_id=?1", [&share_id])?;
+        tx.commit()?;
         Ok(
             json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}")}),
         )
+    }
+    pub fn revoke_all_shares(&self, id: &str) -> Result<Value> {
+        self.set_general_access(id, "private", false)?;
+        Ok(json!({"revoked":true}))
+    }
+    pub fn general_access(&self, id: &str) -> Result<Value> {
+        let c = self.catalog()?;
+        let public: Option<(String, bool)> = c
+            .query_row(
+                "SELECT id,can_edit FROM public_links WHERE artifact_id=?1 AND enabled=1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((link, can_edit)) = public {
+            return Ok(json!({"mode":"public","url":format!("/p/{link}"),"can_edit":can_edit}));
+        }
+        let invited: bool = c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM shares WHERE artifact_id=?1 AND revoked=0)",
+            [id],
+            |r| r.get(0),
+        )?;
+        Ok(json!({"mode":if invited {"invited"} else {"private"},"can_edit":false}))
+    }
+    pub fn set_general_access(&self, id: &str, mode: &str, can_edit: bool) -> Result<Value> {
+        self.artifact(id)?;
+        if !matches!(mode, "private" | "invited" | "public") {
+            return Err(Error::bad("Access must be private, invited, or public"));
+        }
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if mode == "public" {
+            // Re-enabling always creates a fresh link. Old URLs and sessions stay revoked.
+            tx.execute("INSERT INTO public_links(artifact_id,id,enabled,can_edit) VALUES(?1,?2,1,?3) ON CONFLICT(artifact_id) DO UPDATE SET id=CASE WHEN enabled=1 THEN id ELSE excluded.id END, enabled=1, can_edit=excluded.can_edit", params![id, Uuid::new_v4().to_string(), can_edit])?;
+        } else {
+            tx.execute("DELETE FROM public_sessions WHERE link_id IN (SELECT id FROM public_links WHERE artifact_id=?1)", [id])?;
+            tx.execute(
+                "UPDATE public_links SET enabled=0 WHERE artifact_id=?1",
+                [id],
+            )?;
+            if mode == "private" {
+                tx.execute("UPDATE shares SET revoked=1 WHERE artifact_id=?1", [id])?;
+            }
+        }
+        tx.commit()?;
+        self.general_access(id)
+    }
+    pub fn open_public(&self, link: &str, name: &str) -> Result<(String, String)> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 80 || name.chars().any(char::is_control) {
+            return Err(Error::bad(
+                "Name must be 1–80 bytes without control characters",
+            ));
+        }
+        let link = uuid(link)?;
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id: String = tx
+            .query_row(
+                "SELECT artifact_id FROM public_links WHERE id=?1 AND enabled=1",
+                [&link],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(Error::missing)?;
+        tx.execute("DELETE FROM public_sessions WHERE expires<?1", [now()])?;
+        let count: i64 = tx.query_row("SELECT COUNT(*) FROM public_sessions", [], |r| r.get(0))?;
+        if count >= 10_000 {
+            return Err(Error(
+                axum::http::StatusCode::TOO_MANY_REQUESTS,
+                "Too many active visitors; try again later".into(),
+                None,
+            ));
+        }
+        let value = token();
+        tx.execute(
+            "INSERT INTO public_sessions VALUES(?1,?2,?3,?4,?5)",
+            params![
+                hash(&value),
+                link,
+                Uuid::new_v4().to_string(),
+                name,
+                now() + 86400 * 7
+            ],
+        )?;
+        tx.commit()?;
+        Ok((id, value))
+    }
+    pub fn export(&self, id: &str, version: Option<i64>, source: bool) -> Result<Value> {
+        // get() reads the selected version and current state in one SQLite snapshot.
+        // Export only this artifact's content, never the catalog or session records.
+        let data = self.get(id, version, true)?;
+        let mut result = json!({
+            "format":"open-artifact", "format_version":1,
+            "artifact_id":id, "version":data["version"], "revision":data["revision"],
+            "title":data["spec"]["title"], "state":data["state"]
+        });
+        if source {
+            result["spec"] = data["spec"].clone();
+            let mut assets = Vec::new();
+            for asset in data["spec"]["assets"].as_array().unwrap() {
+                let asset_id = asset["id"].as_str().unwrap();
+                let bytes = fs::read(self.dir(id)?.join("assets").join(uuid(asset_id)?))?;
+                let mut asset = asset.clone();
+                asset["data_base64"] =
+                    json!(base64::engine::general_purpose::STANDARD.encode(bytes));
+                assets.push(asset);
+            }
+            result["assets"] = json!(assets);
+        }
+        Ok(result)
     }
     pub fn shares(&self, id: &str) -> Result<Value> {
         self.artifact(id)?;
         let c = self.catalog()?;
         let mut s = c.prepare("SELECT id,name,can_edit,revoked FROM shares WHERE artifact_id=?1 ORDER BY created_at DESC")?;
         let shares = s.query_map([id], |r| Ok(json!({"share_id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":r.get::<_,bool>(3)?})))?.collect::<std::result::Result<Vec<_>,_>>()?;
-        Ok(json!({"shares":shares}))
+        Ok(json!({"shares":shares,"general_access":self.general_access(id)?}))
     }
     pub fn revoke(&self, share_id: &str) -> Result<Value> {
         if self
@@ -732,8 +893,9 @@ impl Store {
         Ok(value)
     }
     pub fn redeem(&self, share_id: &str, code: &str) -> Result<(String, String)> {
-        let c = self.catalog()?;
-        let id: String = c
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id: String = tx
             .query_row(
                 "SELECT artifact_id FROM shares WHERE id=?1 AND code_hash=?2 AND revoked=0",
                 params![uuid(share_id)?, hash(code)],
@@ -741,7 +903,15 @@ impl Store {
             )
             .optional()?
             .ok_or_else(Error::unauthorized)?;
-        Ok((id, self.session(Some(share_id))?))
+        // Rotation cannot slip between checking the old code and creating a session.
+        let value = token();
+        tx.execute("DELETE FROM sessions WHERE expires<?1", [now()])?;
+        tx.execute(
+            "INSERT INTO sessions VALUES(?1,?2,?3)",
+            params![hash(&value), uuid(share_id)?, now() + 86400 * 7],
+        )?;
+        tx.commit()?;
+        Ok((id, value))
     }
     pub fn owner_session(&self, token: &str) -> Result<bool> {
         Ok(self
@@ -755,7 +925,12 @@ impl Store {
             .is_some())
     }
     pub fn share_session(&self, token: &str, id: &str) -> Result<Actor> {
-        self.catalog()?.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?.ok_or_else(Error::unauthorized)
+        let c = self.catalog()?;
+        let actor = c.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?;
+        if let Some(actor) = actor {
+            return Ok(actor);
+        }
+        c.query_row("SELECT actor_id,name,can_edit FROM public_sessions JOIN public_links ON public_sessions.link_id=public_links.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND enabled=1", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?.ok_or_else(Error::unauthorized)
     }
 }
 

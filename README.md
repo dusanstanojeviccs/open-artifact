@@ -12,7 +12,7 @@ Open Artifact is an open-source server for small apps created by AI. These apps 
 
 Your AI creates an app through MCP and returns a link. You can use the app, save changes, and share it with other people. For example, you can compare designs, record a choice, and let your AI read that feedback for the next version. The app and its saved work stay available after the conversation.
 
-Each artifact has its own SQLite database, assets, and code versions. React, Tailwind, Lucide, and 56 editable shadcn components ship locally with the server. Shares have individual access codes and can allow viewing or editing.
+Each artifact has its own SQLite database, assets, and code versions. React, Tailwind, Lucide, and 56 editable shadcn components ship locally with the server. Invite people with individual access codes, or let anyone open a public link. Choose whether they can view or interact, and revoke access at any time.
 
 ## Why I’m making this
 
@@ -99,7 +99,7 @@ A cloud-hosted client needs a public HTTPS address. Connected AI clients have ow
 | `evals/` | Protocol, browser, isolation, and offline-container checks |
 | `website/` | Independent Next.js/Nextra static website and all public documentation |
 
-Artifacts have separate files and databases. Frontends use sandboxed iframes; actions run in a restricted JavaScript runtime. All authorized viewers can read an artifact’s entire saved state. This is a single-owner server with limited share recipients, not public multi-tenant code hosting.
+Artifacts have separate files and databases. Frontends use sandboxed iframes; actions run in a restricted JavaScript runtime. Anyone with access can read an artifact’s entire saved state, including through a public link. Only the owner can change code and manage sharing. This is a single-owner server, not public multi-tenant code hosting.
 
 [How MCP, state, versions, and isolation work](https://openartifact.sh/docs/how-it-works/)
 
