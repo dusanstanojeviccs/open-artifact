@@ -1,10 +1,11 @@
 import Head from "next/head";
 import Link from "next/link";
 import { useState } from "react";
-import Brand, { Mark, GithubIcon } from "../components/Brand";
+import Brand, { GithubIcon } from "../components/Brand";
 import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
 import CopyCode from "../components/CopyCode";
+import ClientSetup from "../components/ClientSetup";
 import {
   DOCKER_COMMAND,
   LOCAL_COMMAND,
@@ -207,45 +208,33 @@ export default function Home() {
               </p>
             </div>
           </div>
-          <div className="setup-row connection-row section-pad">
+          <div className="setup-row connection-row section-pad" id="connect">
             <div className="setup-copy">
               <span className="step-index mono">Step 2</span>
               <h3>Connect an AI client</h3>
               <p>
-                Add the MCP URL to your AI client. Sign in in the browser and
-                approve the connection. If your client asks for a code, paste it
-                back into the terminal.
+                Choose your client and connect it to your server. Sign in with
+                your Open Artifact username and password when the browser opens.
               </p>
               <Link className="text-link" href="/docs/connect/">
-                Connection settings
+                Connection guide
                 <Arrow diagonal />
               </Link>
             </div>
             <div className="connect-detail">
-              <div className="mcp-settings">
-                <div className="config-heading">
-                  <Mark />
-                  <span>Open Artifact</span>
-                  <span className="mono">MCP server</span>
-                </div>
-                <dl>
-                  <div>
-                    <dt>Server URL</dt>
-                    <dd>
-                      {install === "railway"
-                        ? "https://your-server.up.railway.app/mcp"
-                        : "http://localhost:3000/mcp"}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="config-footer">
-                  <span className="mono">Streamable HTTP</span>
-                  <Link href="/docs/connect/">
-                    Client setup
-                    <Arrow diagonal />
-                  </Link>
-                </div>
-              </div>
+              <ClientSetup
+                origin={
+                  install === "railway"
+                    ? "https://your-server.up.railway.app"
+                    : "http://localhost:3000"
+                }
+              />
+              {install === "railway" && (
+                <p className="setup-note">
+                  Replace <code>your-server.up.railway.app</code> with the
+                  domain Railway gave you.
+                </p>
+              )}
             </div>
           </div>
         </section>

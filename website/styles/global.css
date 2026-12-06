@@ -515,69 +515,7 @@ input:focus-visible,
   padding-top: 40px;
   padding-bottom: 46px;
 }
-.mcp-settings {
-  border: 1px solid #383b42;
-  border-radius: 3px;
-  background: #141619;
-}
-.config-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 15px 20px;
-  border-bottom: 1px solid #30333a;
-  font-size: 13px;
-}
-.config-heading svg {
-  width: 18px;
-  height: 22px;
-  color: var(--accent);
-}
-.config-heading > span:last-child {
-  margin-left: auto;
-  font-size: 11px;
-  color: #aab1bd;
-}
-.mcp-settings dl {
-  padding: 16px 20px;
-  margin: 0;
-}
-.mcp-settings dl > div {
-  display: grid;
-  grid-template-columns: 106px minmax(0, 1fr);
-  gap: 10px;
-  align-items: center;
-  padding: 10px 0;
-  font: 11px var(--mono);
-}
-.mcp-settings dt {
-  color: #a5aebc;
-}
-.mcp-settings dd {
-  margin: 0;
-  color: #d2d8e2;
-  overflow-wrap: anywhere;
-}
-.config-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid #30333a;
-  padding: 12px 20px;
-  color: #aab2bf;
-  font-size: 11px;
-}
-.config-footer > .mono {
-  font-size: 11px;
-}
-.config-footer a {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.config-footer a:hover {
-  color: #fff;
-}
+
 .source-section {
   position: relative;
   display: flex;
@@ -702,10 +640,6 @@ input:focus-visible,
   .setup-row {
     gap: 32px;
   }
-  .mcp-settings dl > div {
-    grid-template-columns: 95px minmax(0, 1fr);
-    font-size: 11px;
-  }
 }
 @media (max-width: 900px) {
   .nav-wrap,
@@ -805,23 +739,7 @@ input:focus-visible,
     padding-left: 14px;
     font-size: 11px;
   }
-  .mcp-settings dl {
-    padding: 12px 15px;
-  }
-  .mcp-settings dl > div {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    font-size: 11px;
-  }
-  .config-heading {
-    padding-inline: 15px;
-  }
-  .config-heading > span:last-child {
-    font-size: 11px;
-  }
-  .config-footer {
-    padding: 12px 15px;
-  }
+
   .source-section {
     padding-block: 45px 26px;
     gap: 32px;
@@ -1031,20 +949,7 @@ input:focus-visible,
     line-height: 1.8;
     margin-top: 12px !important;
   }
-  .mcp-settings dl > div {
-    grid-template-columns: 1fr;
-    font-size: 11px;
-    padding-block: 11px;
-  }
-  .config-heading {
-    font-size: 12px;
-  }
-  .config-footer {
-    font-size: 11px;
-  }
-  .config-footer > .mono {
-    font-size: 11px;
-  }
+
   .railway-panel {
     padding: 22px 18px;
     min-height: 284px;
@@ -1182,4 +1087,87 @@ input:focus-visible,
 .install-detail .code-card pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.client-setup > .code-card-tabs > .code-toolbar {
+  padding: 0 14px 0 6px;
+  gap: 12px;
+  min-height: 51px;
+}
+.client-setup .install-tabs {
+  overflow-x: auto;
+  min-width: 0;
+  scrollbar-width: thin;
+}
+.client-setup .code-toolbar .install-tabs button {
+  padding-inline: 12px;
+  flex-shrink: 0;
+}
+.client-setup > .code-card > .code-toolbar > button {
+  flex-shrink: 0;
+}
+.client-setup pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.client-instructions {
+  border-top: 1px solid #30333a;
+  padding: 18px 22px 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #b2b9c5;
+}
+.client-instructions p {
+  margin: 0 0 18px;
+}
+.client-instructions code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.client-skill {
+  border-top: 1px solid #30333a;
+}
+.client-skill summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 14px;
+  color: #d6dae0;
+  cursor: pointer;
+  list-style: none;
+}
+.client-skill summary::-webkit-details-marker {
+  display: none;
+}
+.client-skill summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.client-skill summary span {
+  font-size: 20px;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+.client-skill[open] summary span {
+  transform: rotate(45deg);
+}
+.client-skill .code-card {
+  margin-block: 14px;
+}
+.client-skill .code-card pre {
+  font-size: 11px;
+}
+.client-guide {
+  padding-top: 14px;
+  border-top: 1px solid #30333a;
+}
+@media (max-width: 600px) {
+  .client-setup .code-toolbar .install-tabs button {
+    padding-inline: 10px;
+  }
+  .client-instructions {
+    padding-inline: 16px;
+  }
 }

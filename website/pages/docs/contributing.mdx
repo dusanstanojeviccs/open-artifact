@@ -45,6 +45,16 @@ The container eval disables networking and checks the full shadcn/Tailwind build
 
 The small WebM fixture in `evals/fixtures/clip.webm` is synthetic test media used to check local video playback and seeking.
 
+To check the website’s client commands against real installed CLIs on Linux:
+
+```sh
+node evals/client-setup.mjs
+```
+
+This opt-in check needs `claude`, `cursor-agent`, `codex`, and `opencode`, plus Bubblewrap, the `script` terminal utility, and Chromium. It mounts a temporary home for each client and uses the CLI installations under `~/.local/share/mise`; it does not change your client settings. Set `CLIENT_TEST_TOOL_ROOT` for a different installation directory and `CHROMIUM_PATH` for a different browser binary. You can pass client names to check only those clients, for example `node evals/client-setup.mjs claude codex`.
+
+The check starts a temporary server, completes each client’s browser sign-in, checks its connection, and downloads and compares every skill file. OpenCode’s skill discovery is checked too. It makes no model calls. Results are saved in `evals/results/client-setup.json`, and temporary servers and profiles are removed.
+
 ## Send a pull request
 
 1. Fork the repo and make a focused branch.

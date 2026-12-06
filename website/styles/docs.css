@@ -301,6 +301,11 @@ html.dark .nextra-code-block pre {
 .nextra-content .copy-status {
   font-size: 11px;
 }
+.nextra-content .client-setup .client-instructions p {
+  color: #b2b9c5;
+  font-size: 14px;
+  line-height: 1.75;
+}
 @media (max-width: 600px) {
   .nextra-content .code-card pre {
     font-size: 12px;

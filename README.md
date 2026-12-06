@@ -70,11 +70,11 @@ A built-in presentation type provides slide navigation, keyboard shortcuts, an o
 
 ## Connecting an AI client
 
-Add a **Streamable HTTP MCP** server in your client with URL `http://localhost:3000/mcp` (or your public HTTPS address plus `/mcp`). Connect, sign in in the browser, and approve access. If your client asks for a code, paste it back into the terminal. No API key is needed.
+Add a **Streamable HTTP MCP** server in your client with URL `http://localhost:3000/mcp` (or your public HTTPS address plus `/mcp`). Connect, sign in in the browser, and approve access. Follow the client’s prompt if it asks you to paste a callback URL. No API key is needed.
 
 For clients that launch a local process, run `~/.local/bin/open-artifact login` once, then use `~/.local/bin/open-artifact mcp` as the MCP command. Both accept a hosted server URL as an argument. You can disconnect clients from the artifact library.
 
-A cloud-hosted client needs a public HTTPS address. Connected AI clients have owner access to all artifacts. The building guide is available through MCP automatically.
+A cloud-hosted client needs a public HTTPS address. Connected AI clients have owner access to all artifacts. Your AI can read the complete building guide with `get_building_skill`. The connection guide also has local skill installation steps for each client.
 
 [Client configuration and troubleshooting](https://openartifact.sh/docs/connect/)
 

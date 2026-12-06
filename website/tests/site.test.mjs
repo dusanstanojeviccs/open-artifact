@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { CLIENTS, clientSetup, skillCommand } from "../lib/clients.mjs";
 
 const website = fileURLToPath(new URL("../", import.meta.url));
 const paths = [
@@ -356,9 +357,9 @@ test(
             copied,
             /--env-file|ALLOW_OUTSIDE_REQUESTS|HOST=|DATA_DIR=|API_TOKEN/,
           );
-          await expect(page.getByRole("status")).toContainText(
-            "Copied to clipboard",
-          );
+          await expect(
+            page.locator(".install-detail").getByRole("status"),
+          ).toContainText("Copied to clipboard");
           await page.getByRole("tab", { name: "Local", exact: true }).click();
           await page
             .getByRole("button", { name: "Copy local command" })
@@ -413,6 +414,109 @@ test(
             await page.evaluate(() => navigator.clipboard.readText()),
             copied,
           );
+        },
+      );
+
+      await t.test(
+        "client tabs copy the matching setup and complete skill, including hosted URLs",
+        async () => {
+          await visit("/");
+          const connect = page.locator(".connect-detail");
+          for (const client of CLIENTS) {
+            const setup = clientSetup(client.id);
+            await connect
+              .getByRole("tab", { name: client.label, exact: true })
+              .click();
+            await expect(connect.getByRole("tabpanel")).toHaveAttribute(
+              "aria-labelledby",
+              `connect-tab-${client.id}`,
+            );
+            await connect
+              .getByRole("button", { name: `Copy ${setup.label}`, exact: true })
+              .click();
+            assert.equal(
+              await page.evaluate(() => navigator.clipboard.readText()),
+              setup.code,
+            );
+            if (client.id !== "other") {
+              await connect.locator("summary").click();
+              await connect
+                .getByRole("button", {
+                  name: `Copy ${setup.label.toLowerCase()} skill command`,
+                  exact: true,
+                })
+                .click();
+              assert.equal(
+                await page.evaluate(() => navigator.clipboard.readText()),
+                skillCommand(client.id),
+              );
+            }
+          }
+          await connect
+            .getByRole("tab", { name: "Other", exact: true })
+            .focus();
+          await page.keyboard.press("ArrowRight");
+          await expect(
+            connect.getByRole("tab", { name: "Claude", exact: true }),
+          ).toBeFocused();
+          await expect(
+            page.getByRole("tab", { name: "Docker", exact: true }),
+          ).toHaveAttribute("aria-selected", "true");
+          await page.getByRole("tab", { name: "Railway", exact: true }).click();
+          await expect(connect.getByRole("tabpanel")).toContainText(
+            "https://your-server.up.railway.app/mcp",
+          );
+          for (const width of [1440, 768, 390, 320]) {
+            await page.setViewportSize({ width, height: 1000 });
+            for (const client of CLIENTS) {
+              await connect
+                .getByRole("tab", { name: client.label, exact: true })
+                .click();
+              if (client.id !== "other")
+                await connect.locator("summary").click();
+              assert.ok(
+                await page.evaluate(
+                  () => document.documentElement.scrollWidth <= innerWidth,
+                ),
+                `${client.id} fits ${width}px`,
+              );
+            }
+            await connect.screenshot({
+              path: `${website}test-results/clients-${width}.png`,
+            });
+          }
+          await page.setViewportSize({ width: 1440, height: 1000 });
+          await visit("/docs/connect/");
+          for (const client of CLIENTS)
+            await expect(
+              page.getByRole("button", {
+                name: `Copy ${clientSetup(client.id).label}`,
+                exact: true,
+              }),
+            ).toBeVisible();
+          await expect(
+            page.locator("h2").filter({ hasText: "The building skill" }),
+          ).toBeVisible();
+          for (const theme of ["light", "dark"]) {
+            await page.evaluate(
+              (theme) =>
+                localStorage.setItem("open-artifact-docs-theme", theme),
+              theme,
+            );
+            await page.reload({ waitUntil: "networkidle" });
+            await page.locator(".client-skill summary").first().click();
+            const results = await new AxeBuilder({ page })
+              .include(".client-setup")
+              .analyze();
+            assert.deepEqual(
+              results.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.target),
+              })),
+              [],
+              `Client instructions in ${theme} docs`,
+            );
+          }
         },
       );
 

@@ -1,35 +1,75 @@
+import { ClientInstructions } from '../../components/ClientSetup'
+import CopyCode from '../../components/CopyCode'
+import { CURSOR_TERMINAL_COMMAND } from '../../lib/clients.mjs'
+
 # Connect your AI
 
-Add Open Artifact as an MCP server in your AI client. Your AI can then create artifacts, read their saved state, and update them.
+Start the Open Artifact server, then choose your client below. Sign in with the username and password you chose for the server.
 
-## Add the server URL
+The examples use `http://localhost:3000/mcp`. For Railway or another hosted server, replace it with **your server’s HTTPS address plus `/mcp`**. `openartifact.sh` hosts this website and is not your MCP server.
 
-| Setting | Value |
+## Claude Code
+
+<ClientInstructions client="claude" />
+
+This setup is for **Claude Code**, not the Claude web chat. `--scope user` makes the server available across your projects. In Claude Code, `/mcp` also shows its connection status. If the `login` subcommand is unavailable, update Claude Code or authenticate through `/mcp`.
+
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) · [Claude Code skills](https://code.claude.com/docs/en/skills)
+
+## Cursor
+
+<ClientInstructions client="cursor" />
+
+Keep other entries in `mcpServers` when editing the file. Use `~/.cursor/mcp.json` instead for a connection available in every project. With Cursor’s CLI installed, you can also sign in and check the tools from your project:
+
+<CopyCode code={CURSOR_TERMINAL_COMMAND} label="Cursor terminal" />
+
+[Cursor MCP documentation](https://cursor.com/docs/context/mcp) · [Cursor skills](https://cursor.com/docs/context/skills)
+
+## Codex
+
+<ClientInstructions client="codex" />
+
+The commands update Codex’s MCP configuration. Restart an already-open IDE session after adding the server. In the CLI, `/mcp` lists its tools.
+
+[Codex MCP documentation](https://developers.openai.com/codex/mcp/) · [Codex skills](https://developers.openai.com/codex/skills/)
+
+## OpenCode
+
+<ClientInstructions client="opencode" />
+
+Use a current OpenCode version with the named `mcp add --url` command. It writes the configuration for your project. Using the CLI avoids mixing the different JSON layouts used by OpenCode versions.
+
+[OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) · [OpenCode skills](https://opencode.ai/docs/skills/)
+
+These commands were checked on December 6, 2026 with Claude Code 2.1.322, Cursor CLI 2026.11.11-b912975, Codex CLI 0.167.2, and OpenCode 1.19.6. Each completed browser sign-in against a running Open Artifact server. The local skill downloads were also checked, including both references. Cursor’s JSON was tested with its CLI; its editor setup follows the linked documentation.
+
+## Other clients
+
+<ClientInstructions client="other" />
+
+Choose **Streamable HTTP** and **OAuth / browser authentication** in the client. Configuration formats differ, so use that client’s own MCP settings. A cloud client cannot reach a server running only on your computer; use a public HTTPS deployment.
+
+## The building skill
+
+Open Artifact supplies its guide through the `get_building_skill` tool, MCP resources, and a `build-artifact` MCP prompt. The tool returns the main guide **and both reference files**. Any of the clients above can read it after connecting; no local skill install is required to build artifacts.
+
+A native skill in a client’s skill menu is a separate feature. Open Artifact v0.1.3 does not advertise the Skills-over-MCP extension. [Newer Claude Code versions support that extension](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers), but this server’s existing resource and prompt are not the same thing.
+
+Open **Add the building skill** in your client’s instructions to install a local copy. Run the commands from your project directory in Bash or another POSIX shell; on Windows, use Git Bash or WSL. They download only Markdown files, including the references, into that client’s project skill directory. Start a new chat after installing.
+
+| Client | Project skill directory |
 | --- | --- |
-| Name | `open-artifact` |
-| Transport | Streamable HTTP |
-| Local URL | `http://localhost:3000/mcp` |
-| Hosted URL | `https://YOUR-SERVER/mcp` |
+| Claude Code | `.claude/skills/build-artifact/` |
+| Cursor | `.cursor/skills/build-artifact/` |
+| Codex | `.agents/skills/build-artifact/` |
+| OpenCode | `.opencode/skills/build-artifact/` |
 
-Use the local URL when the client and server run on the same computer. A cloud-hosted client needs a public HTTPS address.
+For clients with no local skills, ask: “Read `get_building_skill` from Open Artifact before you create or update my artifact.” Run the download commands again when you want to update a local copy.
 
-Connect the server. Your client opens a browser sign-in page: enter your admin username and password, then approve the connection. Most clients return automatically. If your client asks for a code, copy the one-time code back into its terminal.
+## Browser sign-in
 
-No API key or Authorization header is needed for clients that support MCP OAuth. Names and steps differ between clients; choose HTTP and browser authentication in its MCP settings.
-
-For clients that accept this JSON format:
-
-```json
-{
-  "mcpServers": {
-    "open-artifact": {
-      "url": "http://localhost:3000/mcp"
-    }
-  }
-}
-```
-
-Reconnect if needed. You should see tools such as `create_artifact` and `get_artifact`.
+After approving access, most clients return to the terminal automatically. If you are connected over SSH and the callback page cannot load, follow the client’s prompt: Claude Code and Codex can accept the **full callback URL**, not just the code. Their `mcp login open-artifact --no-browser` option supports this flow. The Open Artifact terminal connector below asks for the **one-time code** instead.
 
 ## Clients that launch a local process
 
@@ -41,7 +81,7 @@ The local installation includes a terminal connector. Sign in once:
 
 Use your hosted server’s HTTPS address instead if needed. The command opens your browser. Sign in, approve the connection, and paste the one-time code into the terminal. The connector keeps its login in an owner-only file and refreshes it automatically.
 
-Then set the MCP command in your client to the absolute path of `~/.local/bin/open-artifact`, with arguments `mcp` and your server address. For example:
+Then set the MCP command in your client to the absolute path of `~/.local/bin/open-artifact`, with arguments `mcp` and your server address. For clients that use a `mcpServers` JSON file, such as Cursor:
 
 ```json
 {
