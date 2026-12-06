@@ -9,8 +9,8 @@ import ClientSetup from "../components/ClientSetup";
 import HarnessLogos from "../components/HarnessLogos";
 import {
   DOCKER_COMMAND,
-  LOCAL_COMMAND,
-  WINDOWS_COMMAND,
+  INSTALL_COMMAND,
+  POWERSHELL_COMMAND,
   RAILWAY_COMMAND,
   REPO,
 } from "../lib/site";
@@ -155,16 +155,10 @@ export default function Home() {
                     <a href="http://localhost:3000">localhost:3000</a> to sign
                     in.
                   </>
-                ) : install === "windows" ? (
-                  <>
-                    Run these commands in PowerShell on Windows x64. Choose your
-                    admin login when prompted, then open{" "}
-                    <a href="http://localhost:3000">localhost:3000</a>.
-                  </>
                 ) : install === "local" ? (
                   <>
-                    Run the installer on Linux or macOS and choose your login
-                    when asked. It starts the server in the background. Open{" "}
+                    Use Bash on Linux or macOS, or Git Bash or PowerShell on Windows x64.
+                    Choose your admin login when prompted. It starts the server in the background. Open{" "}
                     <a href="http://localhost:3000">localhost:3000</a> to sign
                     in.
                   </>
@@ -182,7 +176,6 @@ export default function Home() {
                   {
                     docker: "/docs/quickstart/",
                     local: "/docs/local/",
-                    windows: "/docs/local/#windows",
                     railway: "/docs/railway/",
                   }[install]
                 }
@@ -196,8 +189,7 @@ export default function Home() {
                 code={
                   {
                     docker: DOCKER_COMMAND,
-                    local: LOCAL_COMMAND,
-                    windows: WINDOWS_COMMAND,
+                    local: INSTALL_COMMAND,
                     railway: RAILWAY_COMMAND,
                   }[install]
                 }
@@ -205,7 +197,6 @@ export default function Home() {
                   {
                     docker: "Docker",
                     local: "Local",
-                    windows: "PowerShell",
                     railway: "Railway",
                   }[install]
                 }
@@ -213,11 +204,19 @@ export default function Home() {
                   { id: "docker", label: "Docker" },
                   { id: "local", label: "Local" },
                   { id: "railway", label: "Railway" },
-                  { id: "windows", label: "Windows" },
                 ]}
                 activeTab={install}
                 onTabChange={setInstall}
-              />
+              >
+                {install === "local" && (
+                  <details className="client-skill">
+                    <summary>Using PowerShell?</summary>
+                    <div className="client-skill-body">
+                      <CopyCode code={POWERSHELL_COMMAND} label="PowerShell" />
+                    </div>
+                  </details>
+                )}
+              </CopyCode>
             </div>
           </div>
           <div className="setup-row connection-row section-pad" id="connect">

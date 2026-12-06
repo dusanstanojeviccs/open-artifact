@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['website/**', 'scripts/install.sh', 'scripts/install.ps1', '.github/workflows/website.yml']
+    paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
   pull_request:
-    paths: ['website/**', 'scripts/install.sh', 'scripts/install.ps1', '.github/workflows/website.yml']
+    paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
 permissions:
   contents: read
 jobs:
@@ -74,7 +74,9 @@ jobs:
       - name: Prepare installer site
         run: |
           mkdir -p installer-site
-          cp scripts/install.sh scripts/install.ps1 installer-site/
+          cp scripts/install.sh installer-site/
+          # Keep previously published PowerShell commands working.
+          echo '/install.ps1 /install.sh 200' > installer-site/_redirects
           cp scripts/install.sh installer-site/index.html
           printf '/*\n  Content-Type: text/plain; charset=utf-8\n  X-Content-Type-Options: nosniff\n  Cache-Control: no-cache\n' > installer-site/_headers
       - name: Create installer Pages project

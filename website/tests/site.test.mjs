@@ -370,7 +370,10 @@ test(
             local,
             /curl -fsSL https:\/\/install\.openartifact\.sh\/install\.sh \| bash/,
           );
-          assert.match(local, /service status/);
+          assert.equal(await page.getByRole("tab", { name: "Windows", exact: true }).count(), 0);
+          await page.getByText("Using PowerShell?", { exact: true }).click();
+          await page.getByRole("button", { name: "Copy powershell command" }).click();
+          assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Invoke-RestMethod 'https:\/\/install\.openartifact\.sh\/install\.sh'/);
           await expect(
             page.getByRole("link", { name: "Setup instructions" }),
           ).toHaveAttribute("href", "/docs/local/");

@@ -10,7 +10,7 @@ Open Artifact lets an AI assistant build an app or presentation that someone can
 | An artifact build or state change | `scripts/compile.mjs` builds React source using the shipped dependencies. `ui/` holds the editable component catalog. `src/store.rs` manages persistence and version history. `src/sandbox.rs` runs server-side JavaScript actions. |
 | What the owner or a guest sees | `web/` contains the library, sharing dialog, viewer, and presentation controls. `web/shell.jsx`, `web/frame.js`, and `web/sdk.jsx` bridge the host page and sandboxed artifact. `src/auth.rs` and `src/oauth.rs` handle authentication and client authorization. |
 | Helping an assistant build or test | `skills/build-artifact/` contains the guide and examples available locally and through MCP. `src/preview.rs` creates disposable test copies. `src/review.rs` and `scripts/review-browser.mjs` run interaction checks and return screenshots. |
-| Installation or distribution | `scripts/install.sh` and `scripts/install.ps1` are the native entry points. `Dockerfile` builds the service image. `.github/workflows/` tests, packages, and publishes releases and deploys the public sites. |
+| Installation or distribution | `scripts/install.sh` is the shared Bash and PowerShell installer. `Dockerfile` builds the service image. `.github/workflows/` tests, packages, and publishes releases and deploys the public sites. |
 | Public-facing copy or setup instructions | `website/` is a separate Next.js/Nextra static site with its own package manifest. Edit the homepage in `website/pages/index.jsx`, docs in `website/pages/docs/`, and client setup examples in `website/lib/clients.mjs`. |
 
 ## Values that shape changes

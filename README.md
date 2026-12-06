@@ -10,18 +10,18 @@ The assistant connects through the Model Context Protocol (MCP). People you shar
 
 ## Run your server
 
-**Linux or macOS** — run this as your regular user.
+Use the same [install.sh](https://install.openartifact.sh/install.sh) on all three platforms. Choose the command for your shell and run it as your regular user.
+
+**Bash** on Linux, macOS, or Windows x64 with Git Bash:
 
 ```sh
 curl -fsSL https://install.openartifact.sh/install.sh | bash
 ```
 
-**Windows x64** — run this in PowerShell.
+**PowerShell** on Windows x64:
 
 ```powershell
-$installer = Join-Path $env:TEMP "open-artifact-install.ps1"
-Invoke-WebRequest https://install.openartifact.sh/install.ps1 -OutFile $installer
-powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+& ([scriptblock]::Create((Invoke-RestMethod 'https://install.openartifact.sh/install.sh')))
 ```
 
 The installer downloads a prebuilt release, asks for an admin username and password, and sets up a background service. The minimum password length is six characters. We recommend at least 12. Open **http://localhost:3000** to sign in.

@@ -1,0 +1,2 @@
+scripts/install.sh text eol=lf
+website/public/install.sh text eol=lf

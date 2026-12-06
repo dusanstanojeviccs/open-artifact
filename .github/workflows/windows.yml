@@ -1,9 +1,9 @@
-name: Windows installer
+name: Native installer checks
 on:
   workflow_call:
   workflow_dispatch:
   push:
-    paths: ['src/**', 'scripts/install.ps1', 'scripts/package-release.mjs', 'evals/windows-install.ps1', '.github/workflows/windows.yml']
+    paths: ['src/**', 'scripts/install.sh', 'scripts/package-release.mjs', 'evals/windows-install.ps1', '.github/workflows/windows.yml']
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,34 @@ jobs:
       - run: npm prune --omit=dev
       - run: node scripts/package-release.mjs x86_64-pc-windows-msvc
       - name: Install and exercise a real artifact on Windows
+        shell: powershell
         run: ./evals/windows-install.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-x86_64-pc-windows-msvc
           path: release/*.tar.gz
           if-no-files-found: error
+
+  unix-install:
+    if: github.event_name == 'push' && github.ref_type == 'branch' || github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install a published release through Bash and sign in
+        shell: bash
+        env:
+          OPEN_ARTIFACT_NO_SERVICE: '1'
+          ARTIFACT_USERNAME: installer-check
+          ARTIFACT_PASSWORD: abcdef
+        run: |
+          set -euo pipefail
+          cat scripts/install.sh | bash
+          ~/.local/bin/open-artifact --version
+          ~/.local/bin/open-artifact &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://localhost:3000/healthz
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' --data '{"username":"installer-check","password":"abcdef"}' http://localhost:3000/api/login

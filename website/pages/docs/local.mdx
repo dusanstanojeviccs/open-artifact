@@ -1,21 +1,29 @@
 import CopyCode from '../../components/CopyCode'
-import { INSTALL_COMMAND, WINDOWS_COMMAND } from '../../lib/site'
+import { INSTALL_COMMAND, POWERSHELL_COMMAND } from '../../lib/site'
 
 # Install locally
 
 This installs a released build and keeps the server running in the background. You do not need Rust, Node, or npm installed.
 
-Windows x64 has a native PowerShell installer. On Unix, supported systems are Linux with systemd and glibc 2.28+, and macOS 13.5+, on x86_64 or arm64. Linux uses systemd’s user service and lingering to start at boot and keep running after logout. macOS uses a LaunchAgent, which starts at login and runs while you are logged in.
+Use the same `install.sh` URL for each operating system. Choose your shell below.
+
+| System | Supported machines | How the server starts |
+| --- | --- | --- |
+| Linux with systemd and glibc 2.28+ | x86_64 or arm64 | A systemd user service with lingering starts at boot and stays running after logout. |
+| macOS 13.5+ | Intel or Apple silicon | A LaunchAgent starts at login. |
+| Windows | x64 | A Startup shortcut starts the native server at sign-in. |
 
 ## Windows
 
-Run these commands in PowerShell as your regular user. The installer verifies the release checksum and starts Open Artifact at `http://localhost:3000`. It keeps your data and configuration in `%LOCALAPPDATA%\Open Artifact` and starts the server at sign-in. Rerun the same commands to upgrade. From Git Bash on Windows, the shell installer opens the same PowerShell installer.
+From a regular PowerShell session, run:
 
-<CopyCode code={WINDOWS_COMMAND} label="PowerShell" />
+<CopyCode code={POWERSHELL_COMMAND} label="PowerShell" />
+
+If you use Git Bash, the Bash command below installs the same native Windows app. WSL runs the Linux installer inside your Linux distribution. Windows setup saves your login in `%LOCALAPPDATA%\Open Artifact\config.json` and artifacts in the adjacent `data` folder. Choose your admin login, open [localhost:3000](http://localhost:3000), then [connect your AI client](/docs/connect/). Rerun either Windows command to upgrade and keep your saved work.
 
 ## Linux and macOS
 
-Run as your regular user, without sudo:
+Run in Bash as your regular user, without sudo:
 
 <CopyCode code={INSTALL_COMMAND} />
 
@@ -33,7 +41,7 @@ Open [http://localhost:3000](http://localhost:3000) and sign in, then [connect y
 
 If `open-artifact` is not on your PATH, use `~/.local/bin/open-artifact` in the commands below.
 
-## Where things live
+## Linux and macOS paths
 
 | Path | Contents |
 | --- | --- |
@@ -59,7 +67,7 @@ curl -fsSL https://install.openartifact.sh/install.sh | env ARTIFACT_USERNAME="$
 
 An update keeps the existing login, even if installer environment variables contain new credentials.
 
-## Manage the service
+## Manage the Linux or macOS service
 
 ```sh
 open-artifact service status
@@ -72,7 +80,7 @@ On Linux, read logs with `journalctl --user -u open-artifact`. On macOS, logs ar
 
 If Linux refuses to enable lingering, ask the machine’s administrator to allow it for your user, then run `open-artifact service install`. The installer reports this as a failure; it does not claim the service is running.
 
-## Update or remove
+## Update or remove on Linux and macOS
 
 Run the install command again to update. It preserves your config and artifact data, and retains the previous runtime in `versions/`. Back up your data before updating. You can remove older runtime directories once you have checked the new version; keep the directory pointed to by `current`.
 
@@ -100,4 +108,4 @@ For outside access, set `allow_outside_requests` to `true`, choose a reachable h
 
 You can read [the installer source](https://github.com/dusanstanojeviccs/open-artifact/blob/main/scripts/install.sh) before running it. Archives and checksums are on [GitHub Releases](https://github.com/dusanstanojeviccs/open-artifact/releases). Release archives also have GitHub build attestations; with the GitHub CLI, verify a downloaded archive using `gh attestation verify ARCHIVE.tar.gz --repo dusanstanojeviccs/open-artifact`.
 
-For a manual foreground installation, set `OPEN_ARTIFACT_NO_SERVICE=1` when running the installer. Custom destinations are available through `OPEN_ARTIFACT_INSTALL_DIR`, `OPEN_ARTIFACT_CONFIG_DIR`, and `OPEN_ARTIFACT_BIN_DIR`.
+On Linux and macOS, for a manual foreground installation, set `OPEN_ARTIFACT_NO_SERVICE=1` when running the installer. Custom destinations are available through `OPEN_ARTIFACT_INSTALL_DIR`, `OPEN_ARTIFACT_CONFIG_DIR`, and `OPEN_ARTIFACT_BIN_DIR`.
