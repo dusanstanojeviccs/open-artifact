@@ -23,7 +23,7 @@ RUN cargo build --release --locked && cp target/release/open-artifact /app/open-
     && rm -rf target
 
 FROM node:24-bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu chromium chromium-sandbox fonts-liberation && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates gosu firefox-esr fonts-liberation && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data && chown node:node /data
 # Artifact builds use only Node and the shipped dependency tree. No JavaScript
 # package manager or registry-refresh script is available in the running image.
@@ -40,7 +40,7 @@ COPY --from=frontend /app/ui ./ui
 COPY --from=backend /app/open-artifact /usr/local/bin/open-artifact
 COPY skills ./skills
 COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
-ENV ALLOW_OUTSIDE_REQUESTS=true PORT=3000 DATA_DIR=/data APP_DIR=/app
+ENV HOME=/home/node ARTIFACT_FIREFOX=/usr/bin/firefox-esr ALLOW_OUTSIDE_REQUESTS=true PORT=3000 DATA_DIR=/data APP_DIR=/app
 EXPOSE 3000
 ENTRYPOINT ["docker-entrypoint"]
 CMD ["open-artifact"]

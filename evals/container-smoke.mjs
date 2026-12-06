@@ -141,8 +141,8 @@ try {
     import {Button} from '@/components/ui/button';
     const modules = [${catalog.files.map((_, i) => `C${i}`).join(",")}];
     export default function App() {
-      const {state} = useArtifact();
-      return <main className="p-7"><Button>{state.count}</Button><p>{modules.map(m => Object.keys(m).length).join(',')}</p></main>;
+      const {state,action} = useArtifact();
+      return <main className="p-7"><Button onClick={() => action("increment",{by:1})}>{state.count}</Button><p>{modules.map(m => Object.keys(m).length).join(',')}</p></main>;
     }`;
   const artifact = call("create_artifact", {
     title: "Offline container catalog",
@@ -160,6 +160,17 @@ try {
       },
     },
   });
+  const review = call("test_artifact_ui", {
+    artifact_id: artifact.artifact_id,
+    steps: [
+      { op: "click", role: "button", name: "0" },
+      { op: "visible", role: "button", name: "1" },
+      { op: "reload" },
+      { op: "visible", role: "button", name: "1" },
+    ],
+  });
+  assert.equal(review.passed, true, JSON.stringify(review.reports));
+  assert.ok(review.image.data.length > 1000);
   const artifactPath = `/api/artifacts/${artifact.artifact_id}`;
   const bundle = rawRequest(`${artifactPath}/bundle`);
   assert.equal(bundle.status, 200);

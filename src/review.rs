@@ -337,6 +337,7 @@ async fn browser(app: &App, input: Value) -> Result<Value> {
         .kill_on_drop(true);
     for key in [
         "ARTIFACT_CHROMIUM",
+        "ARTIFACT_FIREFOX",
         "TMPDIR",
         "HOME",
         "PLAYWRIGHT_BROWSERS_PATH",

@@ -1,5 +1,5 @@
 // The parent supplies only server-created test URLs. Each case gets fresh browser storage.
-import { chromium } from "playwright-core";
+import { chromium, firefox } from "playwright-core";
 import { existsSync } from "node:fs";
 
 const chunks = [];
@@ -62,7 +62,14 @@ async function runCase(browser, flow) {
       // Chromium versions without CSP webrtc support log this diagnostic for
       // every sandbox frame. The runtime also disables the constructors.
       if (
-        m.text() === "Unrecognized Content-Security-Policy directive 'webrtc'."
+        m.text() ===
+          "Unrecognized Content-Security-Policy directive 'webrtc'." ||
+        // Firefox reports the host CSP blocking Playwright's empty "body {}"
+        // animation-sync style during capture. Keep it in browser diagnostics.
+        (m.text().includes("style-src") &&
+          m
+            .text()
+            .includes("sha256-YjaKGiklmzC6wjXA513HAMmzus8VE61XCOT+SmwNZWA="))
       ) {
         if (!result.browser_notes.includes(m.text()))
           result.browser_notes.push(m.text());
@@ -144,11 +151,14 @@ async function runCase(browser, flow) {
         record(e.message);
       }
     }
+    const jpeg = await page.screenshot({
+      type: "jpeg",
+      quality: 80,
+      caret: "initial",
+      timeout: 3500,
+    });
     result.passed = result.completed === steps.length && !result.errors.length;
-    return {
-      result,
-      jpeg: await page.screenshot({ type: "jpeg", quality: 80, timeout: 3500 }),
-    };
+    return { result, jpeg };
   } finally {
     await context.close();
   }
@@ -217,14 +227,21 @@ try {
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ].find(existsSync);
   try {
-    browser = await chromium.launch({
-      executablePath: path,
-      chromiumSandbox: true,
-      timeout: 7000,
-    });
+    browser = process.env.ARTIFACT_FIREFOX
+      ? await firefox.launch({
+          channel: "moz-firefox",
+          executablePath: process.env.ARTIFACT_FIREFOX,
+          firefoxUserPrefs: { "security.sandbox.content.level": 6 },
+          timeout: 10000,
+        })
+      : await chromium.launch({
+          executablePath: path,
+          chromiumSandbox: true,
+          timeout: 7000,
+        });
   } catch {
     throw Error(
-      "Sandboxed Chromium could not launch. Check browser installation, ARTIFACT_CHROMIUM, and the host permissions for Chromium sandboxing.",
+      "The sandboxed browser could not launch. Check the browser installation and host permissions, or use open_artifact_test with a local browser.",
     );
   }
   const reports = [],
