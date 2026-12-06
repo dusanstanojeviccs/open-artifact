@@ -251,12 +251,14 @@ export default function Home() {
         </section>
         <section
           className="why-section section-pad"
+          id="why"
           aria-labelledby="why-title"
         >
-          <div>
-            <span className="section-index mono">About the project</span>
-            <h2 id="why-title">Why I’m making this</h2>
-          </div>
+          <h2 id="why-title">
+            Why am I making{" "}
+            <br />
+            this?
+          </h2>
           <div className="maker-note">
             <p>
               I like artifacts in Claude Code because I can work with what the
@@ -266,23 +268,8 @@ export default function Home() {
               I’m building Open Artifact so I can do the same with other models
               and clients, and host the apps myself.
             </p>
+            <p className="maker-signature">— Dusan</p>
           </div>
-          <figure className="maker-signature">
-            <a
-              href="https://github.com/dusanstanojeviccs"
-              aria-label="Dusan on GitHub"
-            >
-              <img
-                src="/dusan.jpg"
-                alt="Dusan"
-                width="88"
-                height="88"
-                loading="lazy"
-                decoding="async"
-              />
-            </a>
-            <figcaption>— Dusan</figcaption>
-          </figure>
         </section>
       </main>
       <footer className="site-footer">
