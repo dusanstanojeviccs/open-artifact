@@ -40,7 +40,7 @@ The authenticated `/mcp` endpoint uses Streamable HTTP with JSON responses. It s
 
 The same tool operations are available at `POST /api/tools/TOOL_NAME` with a bearer token and JSON body. The server advertises OAuth discovery metadata and supports authorization-code login with PKCE and rotating refresh tokens. Clients register exact callback URLs; the server does not fetch remote client metadata. There is also a dependency-free stdio adapter in `scripts/mcp-stdio.mjs`.
 
-The Docker image includes Chromium for browser checks. Native installations use Chromium or Google Chrome installed on the server. Set `ARTIFACT_CHROMIUM` to its executable if it lives outside the usual install paths. The host must allow Chromium to start its OS sandbox under the service account. The browser worker uses the configured public origin to open a disposable test copy. MCP clients receive the screenshot as an image content block. Reference screenshots and check definitions are owner-only authoring data.
+The Docker image includes Firefox ESR for browser checks on hosted services such as Railway. Native installations look for Chromium or Google Chrome, and also recognize Microsoft Edge on Windows. Set `ARTIFACT_CHROMIUM` to the browser executable if it lives outside the usual paths. Chromium needs permission to start its OS sandbox under the service account. To run checks with an installed Firefox ESR, set `ARTIFACT_FIREFOX` to its executable. The browser worker uses the configured public origin to open a disposable test copy. MCP clients receive the screenshot as an image content block. Reference screenshots and check definitions are owner-only authoring data.
 
 ## An artifact is a small React app
 
