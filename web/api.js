@@ -8,6 +8,7 @@ export async function api(path, body, method) {
   if (!res.ok) {
     const e = new Error(data.error || `Request failed (${res.status})`);
     e.status = res.status;
+    e.diagnostics = data.diagnostics;
     throw e;
   }
   return data;

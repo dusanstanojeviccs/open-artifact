@@ -3,28 +3,34 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 #[derive(Debug)]
-pub struct Error(pub StatusCode, pub String);
+pub struct Error(pub StatusCode, pub String, pub Option<Value>);
 pub type Result<T> = std::result::Result<T, Error>;
 impl Error {
     pub fn bad(message: impl Into<String>) -> Self {
-        Self(StatusCode::BAD_REQUEST, message.into())
+        Self(StatusCode::BAD_REQUEST, message.into(), None)
+    }
+    pub fn diagnostics(mut self, details: Value) -> Self {
+        self.2 = Some(details);
+        self
     }
     pub fn unauthorized() -> Self {
         Self(
             StatusCode::UNAUTHORIZED,
             "Sign in or enter a valid share code".into(),
+            None,
         )
     }
     pub fn missing() -> Self {
-        Self(StatusCode::NOT_FOUND, "Not found".into())
+        Self(StatusCode::NOT_FOUND, "Not found".into(), None)
     }
     pub fn conflict() -> Self {
         Self(
             StatusCode::CONFLICT,
             "Version or revision changed; retrieve the artifact and retry".into(),
+            None,
         )
     }
     pub fn internal(e: impl std::fmt::Display) -> Self {
@@ -32,12 +38,17 @@ impl Error {
         Self(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Internal server error".into(),
+            None,
         )
     }
 }
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        (self.0, Json(json!({"error": self.1}))).into_response()
+        let mut body = json!({"error": self.1});
+        if let Some(details) = self.2 {
+            body["diagnostics"] = details;
+        }
+        (self.0, Json(body)).into_response()
     }
 }
 impl From<rusqlite::Error> for Error {
@@ -47,6 +58,7 @@ impl From<rusqlite::Error> for Error {
             Self(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "Artifact database limit reached or storage is full".into(),
+                None,
             )
         } else {
             Self::internal(e)

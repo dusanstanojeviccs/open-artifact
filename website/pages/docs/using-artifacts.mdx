@@ -38,7 +38,7 @@ Give your AI the existing artifact link or ID and describe the change:
 
 The AI can change the layout, styles, components, and actions. Each code update creates a version. Existing saved data stays in place unless an action changes it.
 
-Use the version selector in the artifact viewer to inspect earlier code. Historical previews show the current data and disable actions. They do not restore an earlier copy of the data.
+Open the artifact's title menu and choose **Version history** to inspect earlier code. Historical previews show the current data and disable actions. They do not restore an earlier copy of the data. The same menu lets you pin or refresh an artifact.
 
 ## Share an artifact
 
@@ -54,7 +54,11 @@ To remove access, revoke the share in the viewer or ask your AI to revoke it. Th
 
 ## Fix an error
 
-Copy the error message and tell your AI what you did just before it appeared. Ask it to inspect the existing artifact and make a fix.
+Select **Copy fix prompt** when an artifact reports an error, then paste it into the AI connected to your server. The prompt includes the artifact ID, the failing version and data revision, your name and role, the action (if one failed), the exception, and recent browser and action logs. Add what you were trying to do.
+
+The copy button stays available if the app stops rendering. If your browser blocks clipboard access, the prompt appears in a text box for you to copy. **Reload artifact** opens the same version again; failed backend actions leave saved data unchanged.
+
+Reports use a limited log buffer from your current session. Common credential fields are redacted, and the host does not add your password, cookies, or share link. Logs can still contain data the artifact wrote to its console; check **Error details** before sharing a report outside your AI client.
 
 If a save reports a conflict, refresh the app and review the latest data before trying again. Someone else may have changed it. Repeating an action without checking can apply the wrong change.
 

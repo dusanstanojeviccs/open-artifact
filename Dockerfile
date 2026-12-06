@@ -11,6 +11,8 @@ RUN --network=none node scripts/build.mjs
 
 FROM rust:1.93-bookworm AS backend
 WORKDIR /app
+# Keep compiler memory bounded on small build hosts; builders can override this.
+ARG CARGO_BUILD_JOBS=2
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
 COPY skills ./skills

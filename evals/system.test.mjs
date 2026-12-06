@@ -892,9 +892,29 @@ test(
           return { dom, storage, network };
         });
         assert.deepEqual(boundary, { dom: true, storage: true, network: true });
-        const rtc=await child.evaluate(()=>['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','RTCIceTransport'].map(name=>({name,disabled:globalThis[name]===undefined,locked:Object.getOwnPropertyDescriptor(globalThis,name).configurable===false,replace:Reflect.defineProperty(globalThis,name,{value:function(){}})})));
-        assert.ok(rtc.every(r=>r.disabled&&r.locked&&!r.replace));
-        const frameResponse=await request('/frame',{auth:false});assert.match(frameResponse.headers.get('content-security-policy'),/webrtc 'block'/);
+        const rtc = await child.evaluate(() =>
+          [
+            "RTCPeerConnection",
+            "webkitRTCPeerConnection",
+            "mozRTCPeerConnection",
+            "RTCIceTransport",
+          ].map((name) => ({
+            name,
+            disabled: globalThis[name] === undefined,
+            locked:
+              Object.getOwnPropertyDescriptor(globalThis, name).configurable ===
+              false,
+            replace: Reflect.defineProperty(globalThis, name, {
+              value: function () {},
+            }),
+          })),
+        );
+        assert.ok(rtc.every((r) => r.disabled && r.locked && !r.replace));
+        const frameResponse = await request("/frame", { auth: false });
+        assert.match(
+          frameResponse.headers.get("content-security-policy"),
+          /webrtc 'block'/,
+        );
         const bridge = await child.evaluate(
           () =>
             new Promise((resolve) => {
@@ -919,7 +939,7 @@ test(
             }),
         );
         assert.match(bridge, /not available/);
-        await page.getByRole("button", { name: "Share ↗" }).click();
+        await page.getByRole("button", { name: "Share", exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
         await page.getByLabel("Recipient name").fill("Browser Guest");
         await page
@@ -927,14 +947,20 @@ test(
           .click();
         await expect(page.getByText("Ready for Browser Guest")).toBeVisible();
         await page.getByLabel("Close sharing").click();
-        await page.getByLabel("Artifact version").selectOption("1");
+        await page.getByRole("button", { name: /^Artifact menu:/ }).click();
+        await page.getByRole("menuitem", { name: "Version history" }).click();
+        await page
+          .getByRole("menuitemradio", { name: "Preview v1", exact: true })
+          .click();
         await frame
           .getByRole("button", { name: "Counter", exact: true })
           .click();
         await expect(
           frame.getByRole("button", { name: "Add one" }),
         ).toBeDisabled();
-        await page.getByLabel("Artifact version").selectOption("live");
+        await page.getByRole("button", { name: /^Artifact menu:/ }).click();
+        await page.getByRole("menuitem", { name: "Version history" }).click();
+        await page.getByRole("menuitemradio", { name: /Live ·/ }).click();
         await frame
           .getByRole("button", { name: "Counter", exact: true })
           .click();
@@ -1038,12 +1064,12 @@ test(
         await expect(frame.getByRole("grid")).toBeVisible();
         await frame.getByRole("tab", { name: "Checklist" }).click();
         await frame.getByLabel("Toggle sidebar").click();
-        await page.getByRole("button", { name: "Share ↗" }).click();
+        await page.getByRole("button", { name: "Share", exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expect(
-          page.getByRole("button", { name: "Share ↗" }),
+          page.getByRole("button", { name: "Share", exact: true }),
         ).toBeFocused();
         for (const width of [375, 768, 1280, 1920]) {
           await page.setViewportSize({ width, height: 900 });

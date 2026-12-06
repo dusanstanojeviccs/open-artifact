@@ -673,6 +673,11 @@ test(
           ),
           true,
         );
+        await page.getByRole("button", { name: /^Artifact menu:/ }).click();
+        await expect(
+          page.getByRole("menuitem", { name: "Version history" }),
+        ).toBeVisible();
+        await page.keyboard.press("Escape");
         await page
           .getByRole("button", { name: "Exit fullscreen", exact: true })
           .click();
@@ -734,7 +739,7 @@ test(
             .getByRole("heading", { name: "What changed", exact: true }),
         ).toBeVisible();
         await expect(
-          guest.getByRole("button", { name: "Share ↗" }),
+          guest.getByRole("button", { name: "Share", exact: true }),
         ).toHaveCount(0);
         await guest.close();
       },

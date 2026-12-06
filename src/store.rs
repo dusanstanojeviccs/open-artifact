@@ -287,6 +287,7 @@ impl Store {
             return Err(Error(
                 axum::http::StatusCode::PAYLOAD_TOO_LARGE,
                 "Artifact storage limit exceeded (versions, state, and assets)".into(),
+                None,
             ));
         }
         Ok(())
@@ -447,8 +448,13 @@ impl Store {
             spec.as_object_mut().unwrap().remove("actions");
             spec.as_object_mut().unwrap().remove("components");
         }
+        let pinned: bool =
+            self.catalog()?
+                .query_row("SELECT pinned FROM artifacts WHERE id=?1", [id], |r| {
+                    r.get(0)
+                })?;
         Ok(
-            json!({"artifact_id":id,"version":v,"current_version":current,"revision":revision,"state":serde_json::from_str::<Value>(&raw_state)?,"spec":spec,"versions":versions}),
+            json!({"artifact_id":id,"version":v,"current_version":current,"revision":revision,"state":serde_json::from_str::<Value>(&raw_state)?,"spec":spec,"versions":versions,"pinned":pinned}),
         )
     }
     pub fn save_version(
@@ -543,6 +549,7 @@ impl Store {
             return Err(Error(
                 axum::http::StatusCode::PAYLOAD_TOO_LARGE,
                 "Asset exceeds MAX_ASSET_BYTES".into(),
+                None,
             ));
         }
         let data = base64::engine::general_purpose::STANDARD
@@ -555,6 +562,7 @@ impl Store {
             return Err(Error(
                 axum::http::StatusCode::PAYLOAD_TOO_LARGE,
                 "Asset exceeds MAX_ASSET_BYTES".into(),
+                None,
             ));
         }
         let (_, mut spec, bundle) = self.snapshot(&u.artifact_id, None)?;
@@ -651,10 +659,10 @@ impl Store {
             &call.input,
             &serde_json::to_value(actor)?,
         )?;
-        let response = json!({"state":result,"revision":revision+1,"version":version});
+        let response = json!({"state":result.state,"revision":revision+1,"version":version,"logs":result.logs});
         tx.execute(
             "UPDATE state SET json=?1,revision=?2 WHERE id=1",
-            params![result.to_string(), revision + 1],
+            params![result.state.to_string(), revision + 1],
         )?;
         tx.execute(
             "INSERT INTO receipts VALUES(?1,?2,?3,?4)",

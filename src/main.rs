@@ -147,6 +147,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             return Error(
                 StatusCode::FORBIDDEN,
                 "This server accepts local requests only".into(),
+                None,
             )
             .into_response();
         }
@@ -160,7 +161,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
                 .get("sec-fetch-site")
                 .is_some_and(|v| v == "cross-site")
         {
-            return Error(StatusCode::FORBIDDEN, "Origin not allowed".into()).into_response();
+            return Error(StatusCode::FORBIDDEN, "Origin not allowed".into(), None).into_response();
         }
         // Authenticate before buffering large tool/asset-upload bodies or parsing JSON.
         if (req.uri().path() == "/mcp" || req.uri().path().starts_with("/api/tools/"))
@@ -177,6 +178,7 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             return Error(
                 StatusCode::FORBIDDEN,
                 "Cookie mutations require the configured Origin".into(),
+                None,
             )
             .into_response();
         }
@@ -314,6 +316,7 @@ async fn action(
         return Err(Error(
             StatusCode::FORBIDDEN,
             "This share is read-only".into(),
+            None,
         ));
     }
     Ok(Json(

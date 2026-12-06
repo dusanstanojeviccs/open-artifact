@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 
 import { api, tool } from "./api";
 import Library from "./library";
+import ViewerToolbar from "./viewer-toolbar";
+import ArtifactIssue from "./artifact-issue";
+import { createRecorder, diagnosticText } from "./diagnostics";
 import "./theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -271,6 +274,9 @@ function Viewer({ id, onUnauthorized }) {
     [updated, setUpdated] = useState(false),
     [connection, setConnection] = useState("Connecting…");
   const [fullscreen, setFullscreen] = useState(false);
+  const [issue, setIssue] = useState(null);
+  const recorder = useRef(createRecorder());
+  const diagnosticRate = useRef({ start: 0, count: 0 });
   const viewer = useRef(null),
     fullButton = useRef(null);
   useEffect(() => {
@@ -296,6 +302,65 @@ function Viewer({ id, onUnauthorized }) {
     ready = useRef(false),
     active = useRef(true);
   const historical = new URLSearchParams(location.search).get("__version");
+  function reportFailure(detail, action = null, context = live.current) {
+    const exception = {
+      message: diagnosticText(detail.message || "Unknown artifact error", 2000),
+      stack: diagnosticText(detail.stack, 4000),
+      component_stack: diagnosticText(detail.componentStack, 4000),
+    };
+    recorder.current.add(
+      action ? "action" : "browser",
+      "error",
+      exception.message,
+    );
+    // Keep the first failure's context even if React reports it again or a
+    // rejected action also becomes an unhandled promise rejection.
+    setIssue((previous) =>
+      previous
+        ? {
+            ...previous,
+            fatal: previous.fatal || detail.fatal === true,
+            exception:
+              previous.exception.message === exception.message
+                ? {
+                    ...previous.exception,
+                    component_stack:
+                      exception.component_stack ||
+                      previous.exception.component_stack,
+                  }
+                : previous.exception,
+          }
+        : {
+            time: new Date().toISOString(),
+            server: location.origin,
+            artifact: {
+              id,
+              title: context?.spec.title,
+              url: `${location.origin}/a/${id}`,
+            },
+            version: context?.version,
+            current_version: context?.current_version,
+            revision: context?.revision,
+            user: context?.actor,
+            action,
+            exception,
+            fatal: detail.fatal === true,
+          },
+    );
+  }
+  function actionLogs(logs, action) {
+    if (!Array.isArray(logs)) return;
+    for (const entry of logs.slice(0, 50)) {
+      if (entry && typeof entry.message === "string")
+        recorder.current.add(
+          `action:${diagnosticText(action, 100)}`,
+          ["debug", "log", "info", "warn", "error"].includes(entry.level)
+            ? entry.level
+            : "log",
+          entry.message,
+        );
+    }
+  }
   const suffix = historical
     ? `?view=runtime&version=${encodeURIComponent(historical)}`
     : "?view=runtime";
@@ -330,6 +395,11 @@ function Viewer({ id, onUnauthorized }) {
       live.current = d;
       setData(d);
       setBundle(b);
+      recorder.current.add(
+        "host",
+        "info",
+        `Opened artifact version ${d.version}, revision ${d.revision}`,
+      );
       setConnection("Connected · shared data");
     } catch (e) {
       if (e.status === 401) onUnauthorized();
@@ -370,13 +440,59 @@ function Viewer({ id, onUnauthorized }) {
         initialize();
         return;
       }
+      if (method === "diagnostic") {
+        const now = Date.now();
+        if (now - diagnosticRate.current.start > 5000)
+          diagnosticRate.current = { start: now, count: 0 };
+        if (
+          ++diagnosticRate.current.count > 100 ||
+          !params ||
+          typeof params !== "object"
+        )
+          return;
+        if (params.kind === "exception") reportFailure(params);
+        else if (params.kind === "log")
+          recorder.current.add(
+            "browser",
+            ["debug", "log", "info", "warn", "error"].includes(params.level)
+              ? params.level
+              : "log",
+            params.message,
+          );
+        return;
+      }
       if (!Number.isSafeInteger(requestId)) return;
+      const requestContext = live.current;
+      const actionContext =
+        method === "action"
+          ? {
+              name: diagnosticText(params?.action, 100),
+              request_id: diagnosticText(params?.request_id, 100),
+              expected_version: Number.isSafeInteger(params?.expected_version)
+                ? params.expected_version
+                : null,
+              expected_revision: Number.isSafeInteger(params?.expected_revision)
+                ? params.expected_revision
+                : null,
+            }
+          : null;
       try {
         let result;
         if (method === "action") {
+          recorder.current.add(
+            "host",
+            "info",
+            `Action requested: ${actionContext.name}`,
+          );
           if (!live.current.can_edit)
             throw new Error("This artifact is read-only");
           result = await api(`/api/artifacts/${id}/actions`, params);
+          actionLogs(result.logs, actionContext.name);
+          recorder.current.add(
+            "host",
+            "info",
+            `Action completed: ${actionContext.name}, revision ${result.revision}`,
+          );
           if (result.revision >= live.current.revision) {
             live.current = { ...live.current, ...result };
             setData(live.current);
@@ -425,6 +541,14 @@ function Viewer({ id, onUnauthorized }) {
         } else throw new Error("Unsupported artifact operation");
         if (active.current) send({ id: requestId, result });
       } catch (e) {
+        if (active.current && method === "action") {
+          actionLogs(e.diagnostics?.logs, actionContext.name);
+          reportFailure(
+            { message: e.message, stack: e.diagnostics?.stack },
+            actionContext,
+            requestContext,
+          );
+        }
         if (e instanceof TypeError)
           setConnection("Offline — changes cannot be saved");
         if (active.current) send({ id: requestId, error: e.message });
@@ -475,49 +599,21 @@ function Viewer({ id, onUnauthorized }) {
   }, [Boolean(data)]);
   return (
     <div ref={viewer} className={`viewer ${fullscreen ? "is-fullscreen" : ""}`}>
-      <header className="viewer-bar">
-        <Brand />
-        <div className="artifact-heading">
-          <h1>{data?.spec.title || "Opening artifact…"}</h1>
-          {data && (
-            <select
-              aria-label="Artifact version"
-              value={historical || "live"}
-              onChange={(e) => {
-                const u = new URL(location.href);
-                if (e.target.value === "live")
-                  u.searchParams.delete("__version");
-                else u.searchParams.set("__version", e.target.value);
-                location.href = u;
-              }}
-            >
-              <option value="live">Live · v{data.current_version}</option>
-              {data.versions.map((v) => (
-                <option key={v.version} value={v.version}>
-                  Preview v{v.version}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        <div className="viewer-controls">
-          {data?.spec.kind === "presentation" && (
-            <Button ref={fullButton} onClick={toggleFullscreen}>
-              {fullscreen ? "Exit fullscreen" : "Fullscreen"}
-            </Button>
-          )}
-          {data && (
-            <span className="identity">
-              <span className="avatar">{data.actor.name[0].toUpperCase()}</span>
-              {data.actor.name}
-              <small>{data.can_edit ? "Can interact" : "View only"}</small>
-            </span>
-          )}
-          {data?.actor.role === "owner" && (
-            <Button onClick={() => setSharing(true)}>Share ↗</Button>
-          )}
-        </div>
-      </header>
+      <ViewerToolbar
+        data={data}
+        id={id}
+        historical={historical}
+        onShare={() => setSharing(true)}
+        onError={setError}
+        onPinned={(pinned) => {
+          live.current = { ...live.current, pinned };
+          setData(live.current);
+        }}
+        fullscreen={fullscreen}
+        onFullscreen={toggleFullscreen}
+        fullButton={fullButton}
+        portal={viewer.current}
+      />
       {updated && (
         <div className="notice">
           A new version is available.{" "}
@@ -531,7 +627,14 @@ function Viewer({ id, onUnauthorized }) {
         </div>
       )}
       <ErrorMessage error={error} />
-      {data && bundle && (
+      {issue && (
+        <ArtifactIssue
+          issue={issue}
+          recorder={recorder.current}
+          onDismiss={() => setIssue(null)}
+        />
+      )}
+      {data && bundle && !issue?.fatal && (
         <iframe
           ref={frame}
           src="/frame"

@@ -88,6 +88,10 @@ return state;
 
 Inputs are validated with JSON Schema. Actions run in a fresh QuickJS runtime without filesystem, network, process, environment, SQL, or module-loader access. They are limited to 100 ms of execution, a 16 MB heap, and a 256 KB stack. Failures leave state unchanged.
 
+Actions can use `console.debug`, `log`, `info`, `warn`, and `error`. Each execution collects up to 50 entries of 800 characters. Successful responses return those logs; exceptions return bounded logs and a JavaScript stack. Diagnostics do not grant any additional storage or network access.
+
+The viewer combines action diagnostics with recent browser logs and catches render errors, uncaught exceptions, and unhandled promise rejections. Its **Copy fix prompt** button remains outside the sandbox. The session buffer keeps at most 80 entries, only accepts messages from that artifact's frame, and clears on reload. It does not collect server-wide logs or another viewer's console.
+
 SQLite commits state, revision, the actor audit event, and a retry receipt together. A stale version or revision returns 409. Identical retries return the saved result while it remains in the latest 64 receipts; older retries fail the stale revision check. The last 1,000 audit events are retained.
 
 ## Code versions and saved data are different

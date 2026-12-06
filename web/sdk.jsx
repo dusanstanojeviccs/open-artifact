@@ -109,6 +109,12 @@ class Boundary extends React.Component {
   static getDerivedStateFromError(error) {
     return { error };
   }
+  componentDidCatch(error, info) {
+    window.__artifactReportError?.(error, {
+      fatal: true,
+      componentStack: info.componentStack?.slice(0, 4000),
+    });
+  }
   render() {
     return this.state.error ? (
       <div role="alert" style={{ padding: 24, fontFamily: "system-ui" }}>

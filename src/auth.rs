@@ -69,6 +69,7 @@ pub fn throttle(app: &App) -> Result<()> {
         return Err(Error(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many sign-in attempts; wait a minute".into(),
+            None,
         ));
     }
     attempts.push(std::time::Instant::now());
