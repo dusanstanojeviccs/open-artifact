@@ -65,6 +65,10 @@
         $settings = Get-Content -Raw -LiteralPath $config | ConvertFrom-Json
         $port = if ($env:PORT) { $env:PORT } elseif ($settings.port) { $settings.port } else { 3000 }
         $origin = "http://localhost:$port"
+        $bindHost = if ($env:HOST) { $env:HOST } elseif ($settings.host) { $settings.host } else { '127.0.0.1' }
+        if ($bindHost -eq '0.0.0.0') { $bindHost = '127.0.0.1' }
+        if ($bindHost -eq '::') { $bindHost = '::1' }
+        $healthUrl = [UriBuilder]::new('http', $bindHost, [int]$port, '/healthz').Uri
         $old = if (Test-Path $current) { [IO.File]::ReadAllText($current) }
         $previous = if ($old) { Join-Path $old 'bin\open-artifact.exe' }
         $argsLine = "--config `"$config`" --app-dir `"$runtime`""
@@ -77,10 +81,10 @@
             for ($n=0; $n -lt 50; $n++) {
                 Start-Sleep -Milliseconds 200
                 if ($server.HasExited) { throw 'The server exited. Check that the configured port is available.' }
-                try { $ready = (Invoke-RestMethod "$origin/healthz" -TimeoutSec 1).status -eq 'ok' } catch {}
+                try { $ready = (Invoke-RestMethod $healthUrl -TimeoutSec 3).status -eq 'ok' } catch { $healthError = $_.Exception.Message }
                 if ($ready) { break }
             }
-            if (!$ready) { throw 'Server health check timed out.' }
+            if (!$ready) { throw "Server health check timed out at $healthUrl. $healthError" }
             $shortcutPath = Join-Path ([Environment]::GetFolderPath('Startup')) 'Open Artifact.lnk'
             $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcutPath)
             $link.TargetPath = $exe; $link.Arguments = $argsLine; $link.WorkingDirectory = $runtime; $link.WindowStyle = 7; $link.Save()
