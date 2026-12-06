@@ -24,12 +24,19 @@ pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 pub fn equal(a: &str, b: &str) -> bool {
     bool::from(hash(a).as_bytes().ct_eq(hash(b).as_bytes()))
 }
+// A same-origin read of the owner's sharing settings authorizes the browser
+// to submit changes to this artifact when a preview proxy omits Origin.
+pub fn sharing_csrf(headers: &HeaderMap, id: &str) -> Option<String> {
+    let session = cookie(headers, "oa_owner")?;
+    Some(hash(&format!("public-sharing:{id}:{session}")))
+}
 pub async fn owner(app: &App, headers: &HeaderMap) -> Result<Actor> {
-    if let Some(bearer) = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-    {
+    if let Some(authorization) = headers.get("authorization") {
+        let bearer = authorization
+            .to_str()
+            .ok()
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .ok_or_else(Error::unauthorized)?;
         if (!app.config.api_token.is_empty() && equal(bearer, &app.config.api_token))
             || (bearer.len() == 64
                 && app

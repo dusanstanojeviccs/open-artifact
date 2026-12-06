@@ -138,7 +138,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
     [error, setError] = useState(""),
     [sharing, setSharing] = useState(false),
     [updated, setUpdated] = useState(false),
-    [connection, setConnection] = useState("Connecting…");
+    [connection, setConnection] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
   const [issue, setIssue] = useState(null);
   const recorder = useRef(createRecorder());
@@ -267,7 +267,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
         "info",
         `Opened artifact version ${d.version}, revision ${d.revision}`,
       );
-      setConnection("Connected · shared data");
+      setConnection("");
     } catch (e) {
       if (e.status === 401 && testToken !== undefined)
         setError("This test session has expired or its link is incomplete.");
@@ -446,7 +446,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
       try {
         const d = await fetchState();
         if (!active.current) return;
-        setConnection("Connected · shared data");
+        setConnection("");
         if (d.version !== live.current.version) {
           setUpdated(true);
           return;
@@ -509,6 +509,11 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
           disabled.
         </div>
       )}
+      {connection && (
+        <div className="notice" role="status">
+          {connection}
+        </div>
+      )}
       <ErrorMessage error={error} />
       {issue && (
         <ArtifactIssue
@@ -526,10 +531,6 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
           referrerPolicy="no-referrer"
         />
       )}
-      <footer className="viewer-footer">
-        <span>{connection}</span>
-        <span>Revision {data?.revision ?? "—"} · Open Artifact</span>
-      </footer>
       {sharing && data && (
         <ShareDialog
           id={id}

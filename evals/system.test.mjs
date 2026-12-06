@@ -962,6 +962,11 @@ test(
         await page.goBack();
         await expect(frame.getByText("Last updated by Owner.")).toBeVisible();
         const child = page.frames().find((f) => f.url().endsWith("/frame"));
+        await child.addStyleTag({
+          content: ".viewer-bar { display: none !important }",
+        });
+        await expect(page.locator(".viewer-bar")).toBeVisible();
+        await expect(page.locator(".viewer footer")).toHaveCount(0);
         const boundary = await child.evaluate(async () => {
           let dom = false,
             storage = false,
@@ -981,9 +986,22 @@ test(
           } catch {
             network = true;
           }
-          return { dom, storage, network };
+          const cookiesBlocked = (() => {
+            try {
+              void document.cookie;
+              return false;
+            } catch (error) {
+              return error.name === "SecurityError";
+            }
+          })();
+          return { dom, storage, network, cookiesBlocked };
         });
-        assert.deepEqual(boundary, { dom: true, storage: true, network: true });
+        assert.deepEqual(boundary, {
+          dom: true,
+          storage: true,
+          network: true,
+          cookiesBlocked: true,
+        });
         const rtc = await child.evaluate(() =>
           [
             "RTCPeerConnection",
@@ -1033,11 +1051,10 @@ test(
         assert.match(bridge, /not available/);
         await page.getByRole("button", { name: "Share", exact: true }).click();
         await expect(page.getByRole("dialog")).toBeVisible();
+        await page.getByRole("button", { name: /^Specific person/ }).click();
+        await page.getByLabel("Name", { exact: true }).fill("Browser Guest");
         await page
-          .getByLabel("Add people", { exact: true })
-          .fill("Browser Guest");
-        await page
-          .getByRole("button", { name: "Add people", exact: true })
+          .getByRole("button", { name: "Create a private link", exact: true })
           .click();
         await expect(
           page.getByText("For Browser Guest", { exact: true }),
@@ -1246,7 +1263,9 @@ test(
           page.getByText("Offline — changes cannot be saved"),
         ).toBeVisible({ timeout: 10000 });
         await context.setOffline(false);
-        await expect(page.getByText("Connected · shared data")).toBeVisible({
+        await expect(
+          page.getByText("Offline — changes cannot be saved"),
+        ).toBeHidden({
           timeout: 10000,
         });
         assert.deepEqual(errors, []);

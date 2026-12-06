@@ -205,11 +205,18 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             }
             return response;
         }
+        // The sharing handler can validate a session-bound token when Origin is absent.
+        let sharing_update = req.method() == http::Method::PATCH
+            && req
+                .extensions()
+                .get::<axum::extract::MatchedPath>()
+                .is_some_and(|path| path.as_str() == "/api/artifacts/{id}/sharing");
         if req.method() != axum::http::Method::GET
             && req.method() != axum::http::Method::HEAD
             && headers.get("cookie").is_some()
             && headers.get("authorization").is_none()
             && headers.get("origin").and_then(|v| v.to_str().ok()) != Some(&app.config.public_url)
+            && !sharing_update
         {
             return Error(
                 StatusCode::FORBIDDEN,
@@ -386,7 +393,12 @@ async fn shares(
     Path(id): Path<String>,
 ) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
-    Ok(Json(app.blocking(move |s| s.shares(&id)).await?))
+    let csrf = auth::sharing_csrf(&headers, &id);
+    let mut result = app.blocking(move |s| s.shares(&id)).await?;
+    if let Some(csrf) = csrf {
+        result["sharing_csrf"] = json!(csrf);
+    }
+    Ok(Json(result))
 }
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -470,6 +482,8 @@ async fn export_artifact(
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GeneralAccess {
+    #[serde(default)]
+    sharing_csrf: Option<String>,
     mode: String,
     #[serde(default)]
     can_edit: bool,
@@ -481,6 +495,22 @@ async fn set_general_access(
     Json(body): Json<GeneralAccess>,
 ) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
+    if !headers.contains_key("authorization") && !headers.contains_key("origin") {
+        let supplied = body
+            .sharing_csrf
+            .as_deref()
+            .or_else(|| headers.get("x-sharing-csrf").and_then(|v| v.to_str().ok()));
+        if !supplied
+            .zip(auth::sharing_csrf(&headers, &id))
+            .is_some_and(|(received, expected)| auth::equal(received, &expected))
+        {
+            return Err(Error(
+                StatusCode::FORBIDDEN,
+                "Refresh sharing settings and try again.".into(),
+                None,
+            ));
+        }
+    }
     Ok(Json(
         app.blocking(move |s| s.set_general_access(&id, &body.mode, body.can_edit))
             .await?,

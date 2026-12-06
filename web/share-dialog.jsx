@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Check,
-  ChevronDown,
+  ArrowLeft,
+  ChevronRight,
   Copy,
   Download,
   FileCode2,
@@ -9,12 +9,18 @@ import {
   Globe,
   LockKeyhole,
   MoreHorizontal,
-  Pencil,
-  Settings2,
+  UserRound,
   Users,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,7 +30,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -32,28 +38,45 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import ArtifactPreview from "./artifact-preview";
+
 import { api, tool } from "./api";
 
-function Permission({ label, value, disabled, onChange }) {
+function ShareSelect({
+  id,
+  label,
+  value,
+  disabled,
+  onChange,
+  portal,
+  children,
+}) {
   return (
-    <span className="share-select">
-      <select
-        aria-label={label}
-        value={value ? "interact" : "view"}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value === "interact")}
-      >
-        <option value="view">Can view</option>
-        <option value="interact">Can interact</option>
-      </select>
-      <ChevronDown aria-hidden="true" />
-    </span>
+    <Select value={value} disabled={disabled} onValueChange={onChange}>
+      <SelectTrigger id={id} aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent container={portal} position="popper" align="start">
+        {children}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function Permission({ value, onChange, ...props }) {
+  return (
+    <ShareSelect
+      {...props}
+      value={value ? "interact" : "view"}
+      onChange={(next) => onChange(next === "interact")}
+    >
+      <SelectItem value="view">Can view</SelectItem>
+      <SelectItem value="interact">Can interact</SelectItem>
+    </ShareSelect>
   );
 }
 
 export default function ShareDialog({ id, data, portal, onClose }) {
-  const [tab, setTab] = useState("share"),
+  const [screen, setScreen] = useState("home"),
     [shares, setShares] = useState(null);
   const [access, setAccess] = useState({ mode: "private", can_edit: false });
   const [error, setError] = useState(""),
@@ -64,20 +87,58 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     [selected, setSelected] = useState("");
   const [copied, setCopied] = useState(""),
     [confirm, setConfirm] = useState(null);
-  const [renaming, setRenaming] = useState(false),
-    [title, setTitle] = useState(data.spec.title);
+  const [title, setTitle] = useState(data.spec.title);
   const [content, setContent] = useState(null),
     [exportFormat, setExportFormat] = useState("source");
   const [manualCopy, setManualCopy] = useState("");
-  const namesInput = useRef(null),
-    accessSelect = useRef(null),
-    opener = useRef(document.activeElement);
+  const opener = useRef(document.activeElement);
+  const titleRef = useRef(null);
+  const sharingCsrf = useRef(null);
+  const dragStart = useRef(null);
+  const [mobile, setMobile] = useState(
+    () => matchMedia("(max-width: 700px)").matches,
+  );
+  useEffect(() => {
+    const media = matchMedia("(max-width: 700px)");
+    const change = () => setMobile(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [screen, mobile]);
+  useEffect(() => {
+    if (mobile) return;
+    function closeOnEscape(event) {
+      if (
+        event.key !== "Escape" ||
+        content?.querySelector('[role="menu"][data-state="open"]') ||
+        portal?.querySelector('[role="listbox"][data-state="open"]')
+      )
+        return;
+      event.preventDefault();
+      onClose();
+    }
+    window.addEventListener("keydown", closeOnEscape, true);
+    return () => window.removeEventListener("keydown", closeOnEscape, true);
+  }, [mobile, content, portal, onClose]);
+  function navigate(next) {
+    if (screen === "ready" && next !== "ready") {
+      setCreated([]);
+      setSelected("");
+    }
+    setScreen(next);
+    setConfirm(null);
+    setManualCopy("");
+    setCopied("");
+  }
   const active = shares?.filter((s) => !s.revoked) || [];
   const invitation = created.find((s) => s.share_id === selected) || created[0];
   const privateLink = `${location.origin}/a/${id}`;
 
   async function load() {
     const result = await api(`/api/artifacts/${id}/shares`);
+    sharingCsrf.current = result.sharing_csrf;
     setShares(result.shares);
     setAccess(result.general_access);
   }
@@ -87,7 +148,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
   useEffect(() => {
     setCopied("");
     setManualCopy("");
-  }, [tab, selected, created]);
+  }, [screen, selected, created]);
   useEffect(() => {
     if (confirm)
       content
@@ -128,6 +189,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
       ...values,
     ]);
     setSelected(values[0].share_id);
+    navigate("ready");
   }
   async function add(e) {
     e.preventDefault();
@@ -157,13 +219,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
   }
   async function confirmChange() {
     await run(async () => {
-      if (confirm.kind === "public") {
-        await api(
-          `/api/artifacts/${id}/sharing`,
-          { mode: "public", can_edit: false },
-          "PATCH",
-        );
-      } else if (confirm.kind === "rotate") {
+      if (confirm.kind === "rotate") {
         remember([
           await api(`/api/shares/${confirm.share.share_id}/rotate`, {}, "POST"),
         ]);
@@ -186,22 +242,13 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     });
   }
   async function changeAccess(mode, editable = false) {
-    if (mode === "private" && (active.length || access.mode === "public")) {
-      setConfirm({ kind: "all" });
-      return;
-    }
-    if (mode === "public" && access.mode !== "public") {
-      setConfirm({ kind: "public" });
-      return;
-    }
     await run(async () => {
-      await api(
+      const updated = await api(
         `/api/artifacts/${id}/sharing`,
-        { mode, can_edit: editable },
+        { mode, can_edit: editable, sharing_csrf: sharingCsrf.current },
         "PATCH",
       );
-      await load();
-      if (mode === "invited" && !active.length) namesInput.current?.focus();
+      setAccess(updated);
     });
   }
   async function rename(e) {
@@ -240,77 +287,519 @@ export default function ShareDialog({ id, data, portal, onClose }) {
   const invitationText = invitation
     ? `${data.spec.title}\n${location.origin}${invitation.url}\nAccess code: ${invitation.code}`
     : "";
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <DialogContent
-        container={portal}
-        ref={setContent}
-        className="share-dialog"
-        showCloseButton={false}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault();
-          e.target.querySelector('[role="tab"]')?.focus();
-        }}
-        onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          opener.current?.focus();
-        }}
+  const titles = {
+    home: "Share " + data.spec.title,
+    invite: "Private link",
+    people: "People with access",
+    public: "Public link",
+    ready: "Private link ready",
+    export: "Export artifact",
+    rename: "Rename artifact",
+  };
+  const descriptions = {
+    home: "Who should be able to open this artifact?",
+    invite: "Create a private link with a passcode.",
+    people: "Manage access for each person.",
+    public:
+      "Anyone with this link can open the artifact and see its saved data.",
+    ready: "Send the link and passcode together.",
+    export: "Download a copy to your device.",
+    rename: "Choose a name for this artifact.",
+  };
+  const disabled = busy || shares === null;
+  function route(label, detail, Icon, page) {
+    return (
+      <button
+        type="button"
+        className="share-route"
+        disabled={disabled}
+        onClick={() => navigate(page)}
       >
-        <div className="share-handle" aria-hidden="true" />
-        <header className="share-header">
-          <div className="share-thumbnail">
-            <ArtifactPreview
-              artifact={{
-                id,
-                title: data.spec.title,
-                version: data.version,
-                kind: data.spec.kind,
-              }}
+        <span className="share-icon">
+          <Icon />
+        </span>
+        <span>
+          <strong>{label}</strong>
+          <small>{detail}</small>
+        </span>
+        <ChevronRight />
+      </button>
+    );
+  }
+  const body = (
+    <>
+      {mobile && (
+        <div
+          className="share-grip"
+          aria-hidden="true"
+          onPointerDown={(e) => {
+            dragStart.current = e.clientY;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerCancel={() => {
+            dragStart.current = null;
+          }}
+          onPointerUp={(e) => {
+            if (
+              dragStart.current !== null &&
+              e.clientY - dragStart.current > 40
+            )
+              onClose();
+            dragStart.current = null;
+          }}
+        >
+          <i />
+        </div>
+      )}
+      <div
+        className={
+          screen === "public" ? "guided-header public-header" : "guided-header"
+        }
+      >
+        {screen === "public" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Back"
+            onClick={() => navigate("home")}
+          >
+            <ArrowLeft />
+          </Button>
+        )}
+        <div>
+          <DialogTitle tabIndex={-1} ref={titleRef}>
+            {titles[screen]}
+          </DialogTitle>
+          <DialogDescription
+            className={screen === "public" ? "sr-only" : undefined}
+          >
+            {descriptions[screen]}
+          </DialogDescription>
+        </div>
+        {screen === "home" && (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label="More artifact options"
+              >
+                <MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent container={content} align="end">
+              <DropdownMenuItem onSelect={() => navigate("rename")}>
+                Rename artifact
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => navigate("export")}>
+                Export
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => copy(privateLink, "Owner link copied")}
+              >
+                Copy owner-only link
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="Close sharing"
+          onClick={onClose}
+        >
+          <X />
+        </Button>
+      </div>
+      <div className="share-scroll">
+        {screen !== "home" && screen !== "public" && (
+          <Button
+            variant="ghost"
+            className="guided-back"
+            disabled={busy}
+            onClick={() => navigate("home")}
+          >
+            <ArrowLeft /> Back
+          </Button>
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              <span>{error}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => run(load)}
+              >
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {screen === "home" && (
+          <>
+            {route(
+              "Specific person",
+              "Give one person a link and passcode.",
+              UserRound,
+              "invite",
+            )}
+            {route(
+              "Anyone with the link",
+              access.mode === "public"
+                ? "Manage your public link."
+                : "Share a view-only public link.",
+              Globe,
+              "public",
+            )}
+            {active.length > 0 &&
+              route(
+                "People with access",
+                active.length + " invited",
+                Users,
+                "people",
+              )}
+          </>
+        )}
+        {screen === "invite" && (
+          <form className="guided-form" onSubmit={add}>
+            <Label htmlFor="share-name">Name</Label>
+            <Input
+              id="share-name"
+              value={names}
+              placeholder="e.g. Alex"
+              required
+              maxLength={1700}
+              disabled={disabled}
+              onChange={(e) => setNames(e.target.value)}
             />
+            <label htmlFor="new-permission">Permission</label>
+            <Permission
+              id="new-permission"
+              value={canEdit}
+              disabled={disabled}
+              onChange={setCanEdit}
+              portal={portal}
+            />
+            <p className="guided-hint">
+              {canEdit
+                ? "Can use this artifact and change its saved data."
+                : "Can open the artifact and view its saved data."}
+            </p>
+            <Button
+              className="guided-primary"
+              type="submit"
+              disabled={disabled || !names.trim()}
+            >
+              <LockKeyhole />
+              Create a private link
+            </Button>
+          </form>
+        )}
+        {screen === "public" && (
+          <div className="guided-form public-settings">
+            <label className="public-toggle">
+              <span className="public-setting-text">
+                <strong>Make the artifact public</strong>
+                <small id="public-access-detail">
+                  Anyone with the link can view this artifact and its saved
+                  data.
+                </small>
+              </span>
+              <input
+                aria-label="Make the artifact public"
+                aria-describedby="public-access-detail"
+                type="checkbox"
+                checked={access.mode === "public"}
+                disabled={disabled}
+                onChange={(event) =>
+                  changeAccess(event.target.checked ? "public" : "invited")
+                }
+              />
+            </label>
+            {access.mode === "public" && (
+              <>
+                <Input
+                  aria-label="Public link"
+                  readOnly
+                  value={location.origin + access.url}
+                  onFocus={(e) => e.target.select()}
+                />
+                <div className="public-permission">
+                  <span>Link permission</span>
+                  <Permission
+                    portal={portal}
+                    label="Public link permission"
+                    value={access.can_edit}
+                    disabled={disabled}
+                    onChange={(val) => changeAccess("public", val)}
+                  />
+                </div>
+                <Button
+                  className="guided-primary"
+                  disabled={disabled}
+                  onClick={() =>
+                    copy(location.origin + access.url, "Link copied")
+                  }
+                >
+                  <Copy />
+                  Copy public link
+                </Button>
+              </>
+            )}
           </div>
-          <DialogTitle title={data.spec.title}>{data.spec.title}</DialogTitle>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Rename artifact"
-            disabled={busy || created.length > 0}
-            onClick={() => setRenaming(!renaming)}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Sharing settings"
-            onClick={() => {
-              setTab("share");
-              requestAnimationFrame(() => {
-                accessSelect.current?.focus();
-                accessSelect.current?.scrollIntoView({ block: "nearest" });
-              });
-            }}
-          >
-            <Settings2 />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close sharing"
-            onClick={onClose}
-          >
-            <X />
-          </Button>
-        </header>
-        <DialogDescription className="sr-only">
-          Share this artifact, manage access, or export its source and saved
-          data.
-        </DialogDescription>
-        {renaming && (
+        )}
+        {screen === "ready" && invitation && (
+          <>
+            <section className="share-invitation" aria-label="New invitation">
+              <div className="share-invitation-title">
+                <strong>Private link</strong>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setCreated([]);
+                    setSelected("");
+                    navigate("people");
+                  }}
+                >
+                  Done
+                </Button>
+              </div>
+              {created.length > 1 ? (
+                <div className="share-invite-person">
+                  <Label htmlFor="invite-person">Recipient</Label>
+                  <ShareSelect
+                    portal={portal}
+                    id="invite-person"
+                    value={invitation.share_id}
+                    onChange={setSelected}
+                  >
+                    {created.map((s) => (
+                      <SelectItem key={s.share_id} value={s.share_id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </ShareSelect>
+                </div>
+              ) : (
+                <p>For {invitation.name}</p>
+              )}
+              <Label htmlFor="invite-link">Link</Label>
+              <Input
+                id="invite-link"
+                readOnly
+                value={`${location.origin}${invitation.url}`}
+                onFocus={(e) => e.target.select()}
+              />
+              <Label htmlFor="invite-code">Passcode</Label>
+              <Input
+                id="invite-code"
+                readOnly
+                value={invitation.code}
+                onFocus={(e) => e.target.select()}
+              />
+              <p>
+                Send the link and code yourself. Codes are only shown here once.
+              </p>
+            </section>
+            <Button
+              className="guided-primary"
+              onClick={() => copy(invitationText, "Invitation copied")}
+            >
+              <Copy />
+              Copy invitation
+            </Button>
+          </>
+        )}
+        {screen === "people" && (
+          <>
+            <section className="share-people" aria-label="Access list">
+              <div className="share-person">
+                <span className="share-avatar" aria-hidden="true">
+                  {data.actor.name[0]?.toUpperCase()}
+                </span>
+                <div className="share-person-name">
+                  <strong>
+                    {data.actor.name} <span>(you)</span>
+                  </strong>
+                </div>
+                <span className="share-owner">Owner</span>
+              </div>
+              {shares === null ? (
+                <p className="share-hint" role="status">
+                  {error ? "Access list unavailable." : "Loading access…"}
+                </p>
+              ) : (
+                active.map((s) => (
+                  <div className="share-person" key={s.share_id}>
+                    <span className="share-avatar" aria-hidden="true">
+                      {s.name[0]?.toUpperCase()}
+                    </span>
+                    <div className="share-person-name">
+                      <strong title={s.name}>{s.name}</strong>
+                    </div>
+                    <Permission
+                      portal={portal}
+                      label={`Permission for ${s.name}`}
+                      value={s.can_edit}
+                      disabled={busy}
+                      onChange={(value) => changePermission(s, value)}
+                    />
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Access options for ${s.name}`}
+                          disabled={busy}
+                        >
+                          <MoreHorizontal />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        container={content}
+                        align="end"
+                        className="share-person-menu"
+                      >
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            const known = created.find(
+                              (c) => c.share_id === s.share_id,
+                            );
+                            copy(
+                              known
+                                ? `${data.spec.title}\n${location.origin}${known.url}\nAccess code: ${known.code}`
+                                : `${location.origin}/s/${s.share_id}`,
+                              known ? "Invitation copied" : "Link copied",
+                            );
+                          }}
+                        >
+                          <Copy />
+                          {created.some((c) => c.share_id === s.share_id)
+                            ? "Copy invitation"
+                            : "Copy link"}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setConfirm({ kind: "rotate", share: s })
+                          }
+                        >
+                          New access code
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() =>
+                            setConfirm({ kind: "remove", share: s })
+                          }
+                        >
+                          Remove access
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                ))
+              )}
+            </section>
+            <Button
+              className="guided-primary"
+              onClick={() => navigate("invite")}
+            >
+              <UserRound />
+              Private link
+            </Button>
+            {active.length > 1 && (
+              <Button
+                variant="ghost"
+                disabled={disabled}
+                onClick={() => setConfirm({ kind: "all" })}
+              >
+                Remove everyone’s access
+              </Button>
+            )}
+          </>
+        )}
+        {confirm && (
+          <div className="share-confirm" role="alert">
+            <strong>
+              {confirm.kind === "rotate"
+                ? "Replace this passcode?"
+                : confirm.kind === "all"
+                  ? "Remove everyone’s access?"
+                  : "Remove " + confirm.share.name + "?"}
+            </strong>
+            <p>
+              {confirm.kind === "rotate"
+                ? "The old code will stop working."
+                : confirm.kind === "all"
+                  ? "All private and public links will stop working."
+                  : "This person’s private link and passcode will stop working."}
+            </p>
+            <div>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setConfirm(null)}
+              >
+                Cancel
+              </Button>
+              <Button disabled={busy} onClick={confirmChange}>
+                {confirm.kind === "rotate" ? "Replace code" : "Remove access"}
+              </Button>
+            </div>
+          </div>
+        )}
+        {screen === "export" && (
+          <>
+            <fieldset className="share-export">
+              <legend>Download a copy</legend>
+              <Label className="share-export-option">
+                <input
+                  type="radio"
+                  name="export-format"
+                  checked={exportFormat === "source"}
+                  onChange={() => setExportFormat("source")}
+                />
+                <FileCode2 aria-hidden="true" />
+                <span>
+                  <strong>Artifact source</strong>
+                  <small>
+                    Code, components, slides, assets, and saved data in one JSON
+                    file.
+                  </small>
+                </span>
+              </Label>
+              <Label className="share-export-option">
+                <input
+                  type="radio"
+                  name="export-format"
+                  checked={exportFormat === "state"}
+                  onChange={() => setExportFormat("state")}
+                />
+                <FileJson2 aria-hidden="true" />
+                <span>
+                  <strong>Saved data</strong>
+                  <small>The artifact’s current state as JSON.</small>
+                </span>
+              </Label>
+            </fieldset>
+            <p className="share-hint">
+              Artifact version {data.version}. Saved data is current at download
+              time. Access codes and logins are excluded.
+            </p>
+            <Button
+              className="guided-primary"
+              onClick={download}
+              disabled={busy}
+            >
+              <Download />
+              Download JSON
+            </Button>
+          </>
+        )}
+        {screen === "rename" && (
           <form className="share-rename" onSubmit={rename}>
             <Label htmlFor="artifact-title">Artifact name</Label>
             <div>
@@ -328,420 +817,55 @@ export default function ShareDialog({ id, data, portal, onClose }) {
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setRenaming(false)}
+                onClick={() => navigate("home")}
               >
                 Cancel
               </Button>
             </div>
           </form>
         )}
-        <Tabs
-          value={tab}
-          onValueChange={(v) => {
-            setTab(v);
-            setConfirm(null);
-          }}
-          className="share-tabs"
-        >
-          <TabsList aria-label="Share or export">
-            <TabsTrigger value="share">Share</TabsTrigger>
-            <TabsTrigger value="export">Export</TabsTrigger>
-          </TabsList>
-          <div className="share-scroll">
-            {error && (
-              <Alert variant="destructive" className="share-error">
-                <AlertDescription>{error}</AlertDescription>
-                {shares === null && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => run(load)}
-                    disabled={busy}
-                  >
-                    Try again
-                  </Button>
-                )}
-              </Alert>
-            )}
-            <TabsContent value="share">
-              <section
-                className="share-access"
-                aria-labelledby="share-access-title"
-              >
-                <h3 id="share-access-title">Link access</h3>
-                <div className="share-access-row">
-                  <span className="share-avatar" aria-hidden="true">
-                    {access.mode === "public" ? (
-                      <Globe />
-                    ) : active.length ? (
-                      <Users />
-                    ) : (
-                      <LockKeyhole />
-                    )}
-                  </span>
-                  <div>
-                    <div className="share-access-options">
-                      <span className="share-select">
-                        <select
-                          ref={accessSelect}
-                          aria-labelledby="share-access-title"
-                          disabled={busy || shares === null}
-                          value={access.mode}
-                          onChange={(e) => changeAccess(e.target.value)}
-                        >
-                          <option value="private">Only you</option>
-                          <option value="invited">People you add</option>
-                          <option value="public">Public link</option>
-                        </select>
-                        <ChevronDown aria-hidden="true" />
-                      </span>
-                      {access.mode === "public" && (
-                        <Permission
-                          label="Public link permission"
-                          disabled={busy}
-                          value={access.can_edit}
-                          onChange={(value) => changeAccess("public", value)}
-                        />
-                      )}
-                    </div>
-                    <p>
-                      {access.mode === "public"
-                        ? "Anyone with the link can see the saved data."
-                        : active.length
-                          ? "Use the menu beside a person’s name to get their invitation."
-                          : "Only your account can open the owner link."}
-                    </p>
-                  </div>
-                </div>
-              </section>
-              {confirm && (
-                <div className="share-confirm" role="alert">
-                  <strong>
-                    {confirm.kind === "public"
-                      ? "Enable a public link?"
-                      : confirm.kind === "all"
-                        ? "Remove everyone’s access?"
-                        : confirm.kind === "rotate"
-                          ? `Replace the code for ${confirm.share.name}?`
-                          : `Remove ${confirm.share.name}?`}
-                  </strong>
-                  <p>
-                    {confirm.kind === "public"
-                      ? "Anyone who gets the link can view this artifact and its saved data without signing in."
-                      : confirm.kind === "rotate"
-                        ? "Their old code will stop working and they’ll need to sign in again."
-                        : "Existing links, codes and signed-in sessions will stop working."}
-                  </p>
-                  <div>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setConfirm(null)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant={
-                        confirm.kind === "rotate" || confirm.kind === "public"
-                          ? "default"
-                          : "destructive"
-                      }
-                      disabled={busy}
-                      onClick={confirmChange}
-                    >
-                      {confirm.kind === "public"
-                        ? "Enable link sharing"
-                        : confirm.kind === "rotate"
-                          ? "Replace code"
-                          : "Remove access"}
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <form className="share-add" onSubmit={add}>
-                <Label htmlFor="share-names" className="share-invite-label">
-                  Add people
-                </Label>
-                <Input
-                  ref={namesInput}
-                  id="share-names"
-                  value={names}
-                  onChange={(e) => setNames(e.target.value)}
-                  placeholder="Names or emails, separated by commas"
-                  aria-describedby="share-invite-help"
-                  maxLength={1700}
-                  required
-                  disabled={busy || shares === null}
-                />
-                <p id="share-invite-help" className="share-hint">
-                  Send each person their invitation link and code.
-                </p>
-                {names.trim() && (
-                  <div className="share-add-controls">
-                    <Permission
-                      label="New recipient permission"
-                      value={canEdit}
-                      disabled={busy}
-                      onChange={setCanEdit}
-                    />
-                    <Button type="submit" disabled={busy}>
-                      {busy ? "Adding…" : "Add people"}
-                    </Button>
-                  </div>
-                )}
-              </form>
-              {invitation && (
-                <section
-                  className="share-invitation"
-                  aria-label="New invitation"
-                >
-                  <div className="share-invitation-title">
-                    <strong>Ready to share</strong>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setCreated([]);
-                        setSelected("");
-                      }}
-                    >
-                      Done
-                    </Button>
-                  </div>
-                  {created.length > 1 ? (
-                    <div className="share-invite-person">
-                      <Label htmlFor="invite-person">Recipient</Label>
-                      <select
-                        id="invite-person"
-                        value={invitation.share_id}
-                        onChange={(e) => setSelected(e.target.value)}
-                      >
-                        {created.map((s) => (
-                          <option key={s.share_id} value={s.share_id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <p>For {invitation.name}</p>
-                  )}
-                  <Label htmlFor="invite-link">Link</Label>
-                  <Input
-                    id="invite-link"
-                    readOnly
-                    value={`${location.origin}${invitation.url}`}
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <Label htmlFor="invite-code">Access code</Label>
-                  <Input
-                    id="invite-code"
-                    readOnly
-                    value={invitation.code}
-                    onFocus={(e) => e.target.select()}
-                  />
-                  <p>
-                    Send the link and code yourself. Codes are only shown here
-                    once.
-                  </p>
-                </section>
-              )}
-              <section
-                className="share-people"
-                aria-labelledby="share-people-title"
-              >
-                <h3 id="share-people-title">People with access</h3>
-                <div className="share-person">
-                  <span className="share-avatar" aria-hidden="true">
-                    {data.actor.name[0]?.toUpperCase()}
-                  </span>
-                  <div className="share-person-name">
-                    <strong>
-                      {data.actor.name} <span>(you)</span>
-                    </strong>
-                  </div>
-                  <span className="share-owner">Owner</span>
-                </div>
-                {shares === null ? (
-                  <p className="share-hint" role="status">
-                    {error ? "Access list unavailable." : "Loading access…"}
-                  </p>
-                ) : (
-                  active.map((s) => (
-                    <div className="share-person" key={s.share_id}>
-                      <span className="share-avatar" aria-hidden="true">
-                        {s.name[0]?.toUpperCase()}
-                      </span>
-                      <div className="share-person-name">
-                        <strong title={s.name}>{s.name}</strong>
-                      </div>
-                      <Permission
-                        label={`Permission for ${s.name}`}
-                        value={s.can_edit}
-                        disabled={busy}
-                        onChange={(value) => changePermission(s, value)}
-                      />
-                      <DropdownMenu modal={false}>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Access options for ${s.name}`}
-                            disabled={busy}
-                          >
-                            <MoreHorizontal />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          container={content}
-                          align="end"
-                          className="share-person-menu"
-                        >
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              const known = created.find(
-                                (c) => c.share_id === s.share_id,
-                              );
-                              copy(
-                                known
-                                  ? `${data.spec.title}\n${location.origin}${known.url}\nAccess code: ${known.code}`
-                                  : `${location.origin}/s/${s.share_id}`,
-                                known ? "Invitation copied" : "Link copied",
-                              );
-                            }}
-                          >
-                            <Copy />
-                            {created.some((c) => c.share_id === s.share_id)
-                              ? "Copy invitation"
-                              : "Copy link"}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            onSelect={() =>
-                              setConfirm({ kind: "rotate", share: s })
-                            }
-                          >
-                            New access code
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() =>
-                              setConfirm({ kind: "remove", share: s })
-                            }
-                          >
-                            Remove access
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  ))
-                )}
-              </section>
-            </TabsContent>
-            <TabsContent value="export">
-              <fieldset className="share-export">
-                <legend>Download a copy</legend>
-                <Label className="share-export-option">
-                  <input
-                    type="radio"
-                    name="export-format"
-                    checked={exportFormat === "source"}
-                    onChange={() => setExportFormat("source")}
-                  />
-                  <FileCode2 aria-hidden="true" />
-                  <span>
-                    <strong>Artifact source</strong>
-                    <small>
-                      Code, components, slides, assets, and saved data in one
-                      JSON file.
-                    </small>
-                  </span>
-                </Label>
-                <Label className="share-export-option">
-                  <input
-                    type="radio"
-                    name="export-format"
-                    checked={exportFormat === "state"}
-                    onChange={() => setExportFormat("state")}
-                  />
-                  <FileJson2 aria-hidden="true" />
-                  <span>
-                    <strong>Saved data</strong>
-                    <small>The artifact’s current state as JSON.</small>
-                  </span>
-                </Label>
-              </fieldset>
-              <p className="share-hint">
-                Artifact version {data.version}. Saved data is current at
-                download time. Access codes and logins are excluded.
-              </p>
-            </TabsContent>
-            {manualCopy && (
-              <Label className="share-manual-copy">
-                Select and copy this text
-                <textarea
-                  readOnly
-                  value={manualCopy}
-                  onFocus={(e) => e.target.select()}
-                  autoFocus
-                />
-              </Label>
-            )}
-          </div>
-          <footer className="share-footer">
-            <p role="status">
-              {copied ||
-                (tab === "export"
-                  ? "The file will be saved to your device."
-                  : invitation
-                    ? `Invitation for ${invitation.name}`
-                    : access.mode === "public"
-                      ? ""
-                      : "Only you can open this link. Send others an invitation instead.")}
-            </p>
-            <Button
-              className="share-primary"
-              disabled={busy || (tab === "share" && shares === null)}
-              onClick={
-                tab === "export"
-                  ? download
-                  : () =>
-                      copy(
-                        invitation
-                          ? invitationText
-                          : access.mode === "public"
-                            ? `${location.origin}${access.url}`
-                            : privateLink,
-                        invitation
-                          ? "Invitation copied"
-                          : access.mode === "public"
-                            ? "Link copied"
-                            : "Copied. Only you can open this link.",
-                      )
-              }
-            >
-              {tab === "export" ? (
-                <Download />
-              ) : copied ? (
-                <Check />
-              ) : invitation ? (
-                <Copy />
-              ) : access.mode === "public" ? (
-                <Globe />
-              ) : (
-                <LockKeyhole />
-              )}
-              {tab === "export"
-                ? busy
-                  ? "Preparing download…"
-                  : "Download JSON"
-                : invitation
-                  ? "Copy invitation"
-                  : access.mode === "public"
-                    ? "Copy public link"
-                    : "Copy owner-only link"}
-            </Button>
-          </footer>
-        </Tabs>
+        {manualCopy && (
+          <Label className="share-manual-copy">
+            Select and copy this text
+            <textarea
+              readOnly
+              value={manualCopy}
+              onFocus={(e) => e.target.select()}
+              autoFocus
+            />
+          </Label>
+        )}
+        <p className="guided-feedback" role="status">
+          {copied ||
+            (screen === "ready" && invitation
+              ? "Invitation for " + invitation.name
+              : "")}
+        </p>
+      </div>
+    </>
+  );
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v) onClose();
+      }}
+    >
+      <DialogContent
+        className={mobile ? "guided-drawer" : "guided-dialog"}
+        container={portal}
+        ref={setContent}
+        showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          titleRef.current?.focus();
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          opener.current?.focus();
+        }}
+      >
+        {body}
       </DialogContent>
     </Dialog>
   );

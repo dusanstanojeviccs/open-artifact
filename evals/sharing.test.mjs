@@ -223,6 +223,10 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         body: { mode: "public" },
       });
       assert.equal(publicLink.can_edit, false);
+      assert.match(
+        publicLink.url,
+        /^\/p\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
       const linkId = publicLink.url.split("/").at(-1);
       const opened = await req(`/api/public/${linkId}/open`, {
         method: "POST",
@@ -249,10 +253,11 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         ).status,
         401,
       );
-      await ok(`/api/artifacts/${id}/sharing`, {
+      const editable = await ok(`/api/artifacts/${id}/sharing`, {
         method: "PATCH",
         body: { mode: "public", can_edit: true },
       });
+      assert.equal(editable.url, publicLink.url);
       assert.equal((await save(publicCookie)).status, 200);
       await ok(`/api/artifacts/${id}/sharing`, {
         method: "PATCH",
@@ -483,14 +488,16 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await page.getByRole("button", { name: "Share", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
+      const more = () =>
+        dialog.getByRole("button", { name: "More artifact options" }).click();
+      const back = () =>
+        dialog.getByRole("button", { name: "Back", exact: true }).click();
       await expect(
-        dialog.getByRole("tab", { name: "Share", exact: true }),
+        dialog.getByRole("heading", { name: /^Share / }),
       ).toBeFocused();
-      await expect(
-        dialog.getByRole("combobox", { name: "Link access", exact: true }),
-      ).toHaveValue("private");
-      await dialog
-        .getByRole("button", { name: "Copy owner-only link", exact: true })
+      await more();
+      await page
+        .getByRole("menuitem", { name: "Copy owner-only link" })
         .click();
       assert.equal(
         await page.evaluate(() => navigator.clipboard.readText()),
@@ -519,6 +526,13 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
                 .then((b) => b.x >= 0 && b.x + b.width <= width + 1),
             )
             .toBe(true);
+          const box = await dialog.boundingBox();
+          if (width > 700) {
+            assert.ok(Math.abs(box.x + box.width / 2 - width / 2) <= 1);
+            assert.ok(Math.abs(box.y + box.height / 2 - 480) <= 1);
+          } else {
+            assert.ok(Math.abs(box.y + box.height - 960) <= 1);
+          }
           assert.deepEqual(
             (
               await new AxeBuilder({ page })
@@ -535,6 +549,7 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await page.evaluate(
         () => (document.documentElement.style.fontSize = "30px"),
       );
+      await expect(dialog).toHaveClass(/guided-drawer/);
       const scaled = await dialog.boundingBox();
       assert.ok(scaled.x >= 0 && scaled.x + scaled.width <= 376);
       await expect(
@@ -542,9 +557,10 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       ).toBeInViewport();
       await page.evaluate(() => (document.documentElement.style.fontSize = ""));
       await page.setViewportSize({ width: 1280, height: 960 });
-      await dialog.getByLabel("Add people", { exact: true }).fill("Alex, Maya");
+      await dialog.getByRole("button", { name: /^Specific person/ }).click();
+      await dialog.getByLabel("Name", { exact: true }).fill("Alex, Maya");
       await dialog
-        .getByRole("button", { name: "Add people", exact: true })
+        .getByRole("button", { name: "Create a private link", exact: true })
         .click();
       await expect(
         dialog.getByRole("region", { name: "New invitation" }),
@@ -556,19 +572,19 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         await page.evaluate(() => navigator.clipboard.readText()),
         /Access code: [a-f0-9]{64}/,
       );
-      await dialog
-        .getByLabel("Recipient", { exact: true })
-        .selectOption({ label: "Maya" });
+      await dialog.getByLabel("Recipient", { exact: true }).click();
+      await page.getByRole("option", { name: "Maya", exact: true }).click();
       await expect(dialog.getByRole("status")).toHaveText(
         "Invitation for Maya",
       );
       await dialog.getByRole("button", { name: "Done", exact: true }).click();
-      await dialog
-        .getByLabel("Permission for Alex", { exact: true })
-        .selectOption("interact");
+      await dialog.getByLabel("Permission for Alex", { exact: true }).click();
+      await page
+        .getByRole("option", { name: "Can interact", exact: true })
+        .click();
       await expect(
         dialog.getByLabel("Permission for Alex", { exact: true }),
-      ).toHaveValue("interact");
+      ).toHaveText("Can interact");
       await dialog
         .getByRole("button", { name: "Access options for Alex" })
         .click();
@@ -580,7 +596,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         .click();
       await expect(dialog.getByText("For Alex", { exact: true })).toBeVisible();
       await dialog.getByRole("button", { name: "Done", exact: true }).click();
-      await dialog.getByRole("tab", { name: "Export", exact: true }).click();
+      await back();
+      await more();
+      await page.getByRole("menuitem", { name: "Export", exact: true }).click();
       const downloading = page.waitForEvent("download");
       await dialog.getByRole("button", { name: "Download JSON" }).click();
       const download = await downloading,
@@ -593,15 +611,16 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       const stateDownload = await stateDownloading,
         state = JSON.parse(await readFile(await stateDownload.path(), "utf8"));
       assert.ok(!state.spec);
-      await dialog.getByRole("tab", { name: "Share", exact: true }).click();
+      await back();
       await page.evaluate(() => {
         window.savedWriteText = navigator.clipboard.writeText;
         navigator.clipboard.writeText = async () => {
           throw Error("Clipboard blocked");
         };
       });
-      await dialog
-        .getByRole("button", { name: "Copy owner-only link", exact: true })
+      await more();
+      await page
+        .getByRole("menuitem", { name: "Copy owner-only link", exact: true })
         .click();
       await expect(dialog.getByLabel("Select and copy this text")).toHaveValue(
         `${origin}/a/${id}`,
@@ -620,18 +639,67 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
   await t.test(
     "public visitor opens without a code, can set a name, and loses access when restricted",
     async () => {
+      const sharingPath = `/api/artifacts/${id}/sharing`;
+      const settings = await (
+        await context.request.get(origin + `/api/artifacts/${id}/shares`)
+      ).json();
+      const unrelated = await (
+        await context.request.get(
+          origin + `/api/artifacts/${other.artifact_id}/shares`,
+        )
+      ).json();
+      for (const headers of [
+        {},
+        { "x-sharing-csrf": unrelated.sharing_csrf },
+        {
+          "x-sharing-csrf": settings.sharing_csrf,
+          Origin: "https://foreign.example",
+        },
+        {
+          "x-sharing-csrf": settings.sharing_csrf,
+          "Sec-Fetch-Site": "cross-site",
+        },
+      ]) {
+        const response = await context.request.patch(origin + sharingPath, {
+          headers,
+          data: { mode: "public" },
+        });
+        assert.equal(response.status(), 403);
+      }
+      // Forward the UI's real request as a preview proxy that omits Origin.
+      await page.route("**" + sharingPath, async (route) => {
+        const headers = { ...route.request().headers() };
+        delete headers.origin;
+        delete headers["x-sharing-csrf"];
+        const response = await context.request.patch(origin + sharingPath, {
+          headers,
+          data: route.request().postDataJSON(),
+        });
+        await route.fulfill({ response });
+      });
       await page.goto(`${origin}/a/${id}`);
       await page.getByRole("button", { name: "Share", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await dialog
-        .getByRole("combobox", { name: "Link access", exact: true })
-        .selectOption("public");
-      await dialog
-        .getByRole("button", { name: "Enable link sharing", exact: true })
+        .getByRole("button", { name: /^Anyone with the link/ })
         .click();
+      await expect(dialog.getByText("Only you", { exact: true })).toHaveCount(
+        0,
+      );
+      const toggle = dialog.getByRole("checkbox", {
+        name: "Make the artifact public",
+      });
+      await expect(toggle).not.toBeChecked();
       await expect(
-        dialog.getByRole("combobox", { name: "Link access", exact: true }),
-      ).toHaveValue("public");
+        dialog.getByRole("button", { name: "Copy public link" }),
+      ).toHaveCount(0);
+      await dialog
+        .getByText("Make the artifact public", { exact: true })
+        .click({ position: { x: 12, y: 22 } });
+      await expect(toggle).toBeChecked();
+      await expect(
+        dialog.getByRole("button", { name: "Copy public link" }),
+      ).toBeVisible();
       for (const [width, height] of [
         [375, 640],
         [390, 667],
@@ -682,21 +750,25 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await visitor.getByLabel("Your name", { exact: true }).fill("Sam");
       await visitor.getByRole("button", { name: "Save", exact: true }).click();
       await expect(frame.getByText("Sam", { exact: true })).toBeVisible();
-      await dialog
-        .getByLabel("Public link permission")
-        .selectOption("interact");
+      await dialog.getByLabel("Public link permission").click();
+      await page
+        .getByRole("option", { name: "Can interact", exact: true })
+        .click();
       await expect(
         frame.getByRole("button", { name: "Save choice" }),
       ).toBeEnabled({ timeout: 10000 });
       await frame.getByRole("button", { name: "Save choice" }).click();
       await expect(frame.getByText("Saved: 2", { exact: true })).toBeVisible();
-      await dialog.getByLabel("Public link permission").selectOption("view");
+      await dialog.getByLabel("Public link permission").click();
+      await page.getByRole("option", { name: "Can view", exact: true }).click();
       await expect(
         frame.getByRole("button", { name: "Save choice" }),
       ).toBeDisabled({ timeout: 10000 });
-      await dialog
-        .getByRole("combobox", { name: "Link access", exact: true })
-        .selectOption("invited");
+      await toggle.click();
+      await expect(toggle).not.toBeChecked();
+      await expect(
+        dialog.getByRole("button", { name: "Copy public link" }),
+      ).toHaveCount(0);
       await expect(
         visitor.getByText("Access revoked", { exact: true }),
       ).toBeVisible({ timeout: 10000 });
@@ -705,22 +777,26 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         visitor.getByRole("heading", { name: "This link is unavailable" }),
       ).toBeVisible();
       await visitorContext.close();
+      await dialog.getByRole("button", { name: "Back", exact: true }).click();
+      await dialog.getByRole("button", { name: /^People with access/ }).click();
       await dialog
-        .getByRole("combobox", { name: "Link access", exact: true })
-        .selectOption("private");
+        .getByRole("button", { name: "Remove everyone’s access" })
+        .click();
       await dialog
         .getByRole("button", { name: "Remove access", exact: true })
         .click();
-      await expect(
-        dialog.getByRole("combobox", { name: "Link access", exact: true }),
-      ).toHaveValue("private");
+      await expect(dialog.getByLabel("Permission for Alex")).toHaveCount(0);
       assert.equal(
         (await ok(`/api/artifacts/${id}/shares`)).shares.filter(
           (s) => !s.revoked,
         ).length,
         0,
       );
-      await dialog.getByRole("button", { name: "Rename artifact" }).click();
+      await dialog.getByRole("button", { name: "Back", exact: true }).click();
+      await dialog
+        .getByRole("button", { name: "More artifact options" })
+        .click();
+      await page.getByRole("menuitem", { name: "Rename artifact" }).click();
       await dialog
         .getByLabel("Artifact name", { exact: true })
         .fill("Design review — final");
@@ -750,14 +826,14 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         dialog.getByText("Sharing is temporarily unavailable", { exact: true }),
       ).toBeVisible();
       await expect(
-        dialog.getByLabel("Add people", { exact: true }),
+        dialog.getByRole("button", { name: /^Specific person/ }),
       ).toBeDisabled();
       await page.unroute(`**/api/artifacts/${id}/shares`);
       await dialog
         .getByRole("button", { name: "Try again", exact: true })
         .click();
       await expect(
-        dialog.getByLabel("Add people", { exact: true }),
+        dialog.getByRole("button", { name: /^Specific person/ }),
       ).toBeEnabled();
       await dialog.getByRole("button", { name: "Close sharing" }).click();
     },
