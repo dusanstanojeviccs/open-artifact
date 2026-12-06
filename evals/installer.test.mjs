@@ -68,7 +68,12 @@ test(
         await cp(join("scripts", entry), join(runtime, "scripts", entry));
       for (const entry of ["package.json", "package-lock.json", "LICENSE"])
         await cp(entry, join(runtime, entry));
-      await writeFile(join(runtime, "VERSION"), "0.1.0\n");
+      await writeFile(
+        join(runtime, "VERSION"),
+        (await readFile("Cargo.toml", "utf8")).match(
+          /^version = "([^"]+)"/m,
+        )[1] + "\n",
+      );
       const r = spawnSync("tar", ["-czf", archive, "-C", dir, name], {
         encoding: "utf8",
       });
@@ -114,6 +119,18 @@ test(
       }
     }
     env.PATH = commandDir;
+    env.XDG_CONFIG_HOME = join(dir, "service-config");
+    env.OPEN_ARTIFACT_SERVICE_TEST_LOG = join(dir, "service-commands.log");
+    for (const command of ["systemctl", "loginctl", "launchctl"]) {
+      await writeFile(
+        join(commandDir, command),
+        '#!/bin/sh\nprintf "%s\\n" "$0 $*" >> "$OPEN_ARTIFACT_SERVICE_TEST_LOG"\nexit "${OPEN_ARTIFACT_SERVICE_TEST_STATUS:-0}"\n',
+        { mode: 0o700 },
+      );
+    }
+    // Run the default auto-service installation on Linux using command stubs
+    // and an isolated XDG config directory. Never change the owner's services.
+    if (process.platform === "linux") delete env.OPEN_ARTIFACT_NO_SERVICE;
     function install() {
       return spawnSync("/bin/bash", [resolve("scripts/install.sh")], {
         env,
@@ -156,6 +173,57 @@ test(
         assert.equal(
           (await stat(join(configDir, "config.json"))).mode & 0o777,
           0o600,
+        );
+        if (process.platform === "linux") {
+          const commands = await readFile(
+            env.OPEN_ARTIFACT_SERVICE_TEST_LOG,
+            "utf8",
+          );
+          assert.match(commands, /loginctl enable-linger/);
+          assert.match(
+            commands,
+            /systemctl --user enable open-artifact.service/,
+          );
+          assert.match(
+            commands,
+            /systemctl --user restart open-artifact.service/,
+          );
+          assert.match(
+            await readFile(
+              join(env.XDG_CONFIG_HOME, "systemd/user/open-artifact.service"),
+              "utf8",
+            ),
+            /Restart=always/,
+          );
+        }
+        const status = spawnSync(
+          join(binDir, "open-artifact"),
+          ["service", "status"],
+          { env, encoding: "utf8" },
+        );
+        assert.equal(status.status, 0, status.stderr);
+        const commands = await readFile(
+          env.OPEN_ARTIFACT_SERVICE_TEST_LOG,
+          "utf8",
+        );
+        assert.match(
+          commands,
+          process.platform === "linux"
+            ? /systemctl --user status open-artifact.service/
+            : /launchctl print gui/,
+        );
+        const failed = spawnSync(
+          join(binDir, "open-artifact"),
+          ["service", "status"],
+          {
+            env: { ...env, OPEN_ARTIFACT_SERVICE_TEST_STATUS: "1" },
+            encoding: "utf8",
+          },
+        );
+        assert.notEqual(
+          failed.status,
+          0,
+          "A service manager failure must reach the installed CLI",
         );
         oldRuntime = await readlink(join(base, "current"));
         const version = spawnSync(

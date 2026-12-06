@@ -1,4 +1,4 @@
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir, userInfo } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -9,6 +9,7 @@ export async function manageService({
   action = "status",
   platform = process.platform,
   home = homedir(),
+  configHome = join(home, ".config"),
   run = runCommand,
 }) {
   if (
@@ -20,7 +21,7 @@ export async function manageService({
 
   if (platform === "linux") {
     const name = "open-artifact.service",
-      dir = join(home, ".config/systemd/user"),
+      dir = join(configHome, "systemd/user"),
       file = join(dir, name);
     const unitQuote = (s) =>
       '"' +
@@ -112,7 +113,17 @@ function runCommand(cmd, args, { optional = false } = {}) {
     );
   return r.status === 0;
 }
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Node resolves import.meta.url through symlinks, but keeps argv[1] as invoked.
+// Compare real paths so the installed current/ launcher runs this entrypoint.
+const entry = process.argv[1]
+  ? await realpath(process.argv[1]).catch(() => null)
+  : null;
+if (entry === fileURLToPath(import.meta.url)) {
   const [base, _config, launcher, action = "status"] = process.argv.slice(2);
-  await manageService({ base, launcher, action });
+  await manageService({
+    base,
+    launcher,
+    action,
+    configHome: process.env.XDG_CONFIG_HOME || undefined,
+  });
 }
