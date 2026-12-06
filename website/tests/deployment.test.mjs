@@ -67,6 +67,20 @@ test("Cloudflare domain setup preserves existing DNS and requires an active zone
   ]);
   assert.match(pending.error, /nameservers/);
   assert.equal(pending.calls.length, 1);
+  const wrongAccount = run("domain", [
+    {
+      status: 200,
+      result: [
+        {
+          name: "openartifact.sh",
+          status: "active",
+          account: { id: "different-account" },
+        },
+      ],
+    },
+  ]);
+  assert.match(wrongAccount.error, /different account/);
+  assert.equal(wrongAccount.calls.length, 1);
   const active = {
     status: 200,
     result: [{ id: "zone-id", name: "openartifact.sh", status: "active" }],

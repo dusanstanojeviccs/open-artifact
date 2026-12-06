@@ -24,14 +24,19 @@ async function request(path, method = "GET", body) {
     );
   return data.result;
 }
-const zones = await request(
-  `/zones?name=${domain}&account.id=${encodeURIComponent(account)}`,
-);
+const zones = await request(`/zones?name=${domain}`);
 const zone = zones.find((z) => z.name === domain);
 if (!zone)
   throw Error(
-    `Add ${domain} as a zone in this Cloudflare account and point the domain's nameservers to Cloudflare. The website is available at https://${project}.pages.dev in the meantime.`,
+    `The API token cannot see ${domain}. If the zone already exists, grant this token Zone Read and DNS Edit for that zone. Also confirm CLOUDFLARE_ACCOUNT_ID belongs to the account that owns it. The website is available at https://${project}.pages.dev.`,
   );
+if (zone.account?.id && zone.account.id !== account)
+  throw Error(
+    `The token can see ${domain}, but it belongs to a different account than CLOUDFLARE_ACCOUNT_ID. Use the account that owns the zone.`,
+  );
+console.log(
+  `The API token can read the ${domain} zone in the configured account.`,
+);
 if (zone.status !== "active")
   throw Error(
     `The ${domain} zone is not active. Set its nameservers to: ${(zone.name_servers || []).join(", ")}. The website is available at https://${project}.pages.dev.`,
