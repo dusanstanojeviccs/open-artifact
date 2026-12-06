@@ -29,6 +29,20 @@ jobs:
           echo "$RUNNER_TEMP/cargo-audit-x86_64-unknown-linux-musl-v0.23.0" >> "$GITHUB_PATH"
       - run: cargo audit
       - run: npx playwright install --with-deps chromium
+      - name: Allow the test browser to create its renderer sandbox
+        run: |
+          browser=$(node -p "require('playwright-core').chromium.executablePath()")
+          test -x "$browser"
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo apparmor_parser -r - <<PROFILE
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile open-artifact-ci-browser "$browser" flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          fi
+          echo "ARTIFACT_CHROMIUM=$browser" >> "$GITHUB_ENV"
       - run: cargo build --locked
       - run: npm run check
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
