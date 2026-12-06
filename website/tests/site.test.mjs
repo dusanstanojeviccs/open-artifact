@@ -275,7 +275,9 @@ test(
           await visit("/");
           const track = page.locator(".model-track");
           const transform = () =>
-            track.evaluate((el) => getComputedStyle(el).transform);
+            track.evaluate(
+              (el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41,
+            );
           const start = await transform();
           await delay(150);
           assert.notEqual(
@@ -288,9 +290,19 @@ test(
             .focus();
           await page.keyboard.press("Enter");
           await expect(track).toHaveCSS("animation-play-state", "paused");
+          await track.evaluate(async (el) => {
+            await Promise.all(
+              el.getAnimations().map((animation) => animation.ready),
+            );
+          });
           const stopped = await transform();
           await delay(150);
-          assert.equal(await transform(), stopped);
+          // Chromium's compositor can round a paused matrix by thousandths of
+          // a pixel. An unpaused track would move more than four pixels here.
+          assert.ok(
+            Math.abs((await transform()) - stopped) < 0.1,
+            "Paused carousel stays still",
+          );
           await page.keyboard.press("Enter");
           await expect(track).toHaveCSS("animation-play-state", "running");
           // Both halves have the same size, so translating half the track
