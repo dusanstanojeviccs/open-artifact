@@ -2,6 +2,7 @@ name: Website build and Cloudflare deploy
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
   pull_request:
     paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
