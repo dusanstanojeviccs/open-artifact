@@ -264,6 +264,22 @@ export default function Home() {
               and clients, and host the apps myself.
             </p>
           </div>
+          <figure className="maker-signature">
+            <a
+              href="https://github.com/dusanstanojeviccs"
+              aria-label="Dusan on GitHub"
+            >
+              <img
+                src="/dusan.jpg"
+                alt="Dusan"
+                width="88"
+                height="88"
+                loading="lazy"
+                decoding="async"
+              />
+            </a>
+            <figcaption>— Dusan</figcaption>
+          </figure>
         </section>
       </main>
       <footer className="site-footer">

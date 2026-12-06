@@ -276,7 +276,7 @@
 .why-section {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
-  gap: 100px;
+  gap: 48px 100px;
   border-top: 1px solid var(--line);
   padding-top: 61px;
   padding-bottom: 60px;
@@ -304,6 +304,35 @@
 }
 .maker-note .text-link {
   margin-top: 24px;
+}
+.maker-signature {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  margin: 12px 0 0;
+}
+.maker-signature a {
+  display: block;
+  border-radius: 50%;
+}
+.maker-signature img {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 50%;
+  border: 1px solid #ffffff24;
+  outline: 1px solid var(--line);
+  outline-offset: 5px;
+}
+.maker-signature figcaption {
+  color: var(--paper);
+  font-size: 19px;
+  font-style: italic;
+  letter-spacing: -0.02em;
 }
 @media (max-width: 900px) {
   .hero {
