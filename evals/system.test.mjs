@@ -80,6 +80,9 @@ test(
           ...(auth ? { Authorization: `Bearer ${token}` } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
           ...(cookie ? { Cookie: cookie, Origin: origin } : {}),
+          ...(cookie?.startsWith("oa_link_")
+            ? { "X-Artifact-Link": cookie.slice(8, cookie.indexOf("=")) }
+            : {}),
           ...headers,
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -570,6 +573,30 @@ test(
             },
           },
         });
+      },
+    );
+    await t.test(
+      "patching an intentionally empty component catalog preserves deletions",
+      async () => {
+        const { artifact_id } = await call("create_artifact", {
+          title: "Empty catalog",
+          source: "export default () => null",
+        });
+        const { files } = await call("list_components", { artifact_id });
+        await call("update_components", {
+          artifact_id,
+          expected_version: 1,
+          components: Object.fromEntries(files.map((path) => [path, null])),
+        });
+        await call("update_components", {
+          artifact_id,
+          expected_version: 2,
+          components: { "lib/only.ts": "export const only = true;" },
+        });
+        assert.deepEqual(
+          (await call("list_components", { artifact_id })).files,
+          ["lib/only.ts"],
+        );
       },
     );
     await t.test(

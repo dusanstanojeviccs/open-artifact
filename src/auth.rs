@@ -51,10 +51,16 @@ pub async fn owner(app: &App, headers: &HeaderMap) -> Result<Actor> {
     Err(Error::unauthorized())
 }
 pub async fn actor(app: &App, headers: &HeaderMap, id: &str) -> Result<Actor> {
-    // A named share takes precedence within that artifact, even in an owner's browser.
-    if let Some(t) = cookie(headers, &format!("oa_share_{}", crate::store::uuid(id)?)) {
-        let id = id.to_owned();
-        return app.blocking(move |s| s.share_session(&t, &id)).await;
+    if let Some(header) = headers.get("x-artifact-link") {
+        let link = crate::store::uuid(header.to_str().map_err(|_| Error::unauthorized())?)?;
+        let id = crate::store::uuid(id)?;
+        // Previously issued cookies can serve their original link until expiry.
+        let token = cookie(headers, &format!("oa_link_{link}"))
+            .or_else(|| cookie(headers, &format!("oa_share_{id}")))
+            .ok_or_else(Error::unauthorized)?;
+        return app
+            .blocking(move |s| s.share_session(&token, &id, &link))
+            .await;
     }
     owner(app, headers).await
 }

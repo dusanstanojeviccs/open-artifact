@@ -70,6 +70,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   publish:
+    concurrency:
+      group: docker-hub-promotion
+      queue: max
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -93,27 +96,10 @@ jobs:
         with:
           username: dusanstanojeviccs
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
-        id: meta
-        with:
-          images: dusanstanojeviccs/open-artifact
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
-      - name: Publish the multi-platform manifest
-        id: manifest
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - name: Verify, sign and promote the multi-platform manifest
         env:
           IMAGE: dusanstanojeviccs/open-artifact
           DIGEST_DIRECTORY: ${{ runner.temp }}/digests
-          IMAGE_METADATA: ${{ steps.meta.outputs.json }}
-        run: node scripts/publish-manifest.mjs
-      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
-      - name: Sign and verify the published digest
-        env:
-          IMAGE: dusanstanojeviccs/open-artifact
-          DIGEST: ${{ steps.manifest.outputs.digest }}
           CERTIFICATE_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/publish.yml@${{ github.ref }}
-        run: |
-          cosign sign --yes "$IMAGE@$DIGEST"
-          cosign verify "$IMAGE@$DIGEST" --certificate-identity "$CERTIFICATE_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+        run: node scripts/publish-manifest.mjs

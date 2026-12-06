@@ -582,3 +582,54 @@ test(
     );
   },
 );
+
+test("an interrupted refresh cannot overwrite a newer login, including during legacy migration", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "oa-login-race-"));
+  const old = process.env.OPEN_ARTIFACT_CLIENT_CONFIG_DIR;
+  const token = process.env.ARTIFACT_API_TOKEN;
+  process.env.OPEN_ARTIFACT_CLIENT_CONFIG_DIR = dir;
+  delete process.env.ARTIFACT_API_TOKEN;
+  t.after(async () => {
+    if (old === undefined) delete process.env.OPEN_ARTIFACT_CLIENT_CONFIG_DIR;
+    else process.env.OPEN_ARTIFACT_CLIENT_CONFIG_DIR = old;
+    if (token !== undefined) process.env.ARTIFACT_API_TOKEN = token;
+    await rm(dir, { recursive: true, force: true });
+  });
+  const origin = "http://localhost:3000";
+  const { accessToken, saveCredentials, readCredentials } =
+    await import("../scripts/mcp-auth.mjs");
+  const started = Promise.withResolvers(),
+    resume = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", async () => {
+    started.resolve();
+    await resume.promise;
+    return Response.json({
+      access_token: "old-rotated",
+      refresh_token: "rotated",
+      expires_in: 3600,
+    });
+  });
+  const legacy = join(
+    dir,
+    createHash("sha256").update(origin).digest("hex") + ".json",
+  );
+  await writeFile(
+    legacy,
+    JSON.stringify({ client_id: "old", refresh_token: "first", expires_at: 0 }),
+    { mode: 0o600 },
+  );
+  const refreshing = accessToken(origin);
+  await started.promise;
+  try {
+    await saveCredentials(origin, {
+      client_id: "new",
+      access_token: "new-access",
+      expires_at: Date.now() + 3600000,
+    });
+  } finally {
+    resume.resolve();
+  }
+  assert.equal(await refreshing, "new-access");
+  assert.equal((await readCredentials(origin)).client_id, "new");
+  assert.equal(existsSync(legacy), false);
+});

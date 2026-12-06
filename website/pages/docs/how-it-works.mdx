@@ -76,6 +76,8 @@ The general `app` type remains a custom React app with editable components and b
 
 ## One endpoint for saved changes
 
+A shared viewer sends its link UUID in the `X-Artifact-Link` header on artifact, bundle, asset, and action requests. The server verifies that the session belongs to both that link and that artifact. Each named invitation and public link has its own cookie, so two open links can use different identities in the same browser.
+
 Every frontend mutation goes through `POST /api/artifacts/UUID/actions`. The SDK sends an action name, input, expected code version, expected state revision, and a request UUID.
 
 An action is a synchronous JavaScript function body with `state`, `input`, and the server-authenticated `actor` in scope:

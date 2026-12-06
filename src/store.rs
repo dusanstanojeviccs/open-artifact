@@ -71,7 +71,7 @@ pub struct Spec {
     pub css: String,
     pub actions: BTreeMap<String, Action>,
     pub assets: Vec<Asset>,
-    #[serde(default)]
+    #[serde(default = "crate::components::defaults")]
     pub components: BTreeMap<String, String>,
 }
 fn empty_state() -> Value {
@@ -255,27 +255,33 @@ impl Store {
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         for id in ids {
-            let mut c = store.artifact(&id)?;
-            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let raw: String = tx.query_row(
-                "SELECT spec FROM versions ORDER BY version DESC LIMIT 1",
-                [],
-                |r| r.get(0),
-            )?;
-            let spec: Spec = serde_json::from_str(&raw)?;
-            for entry in fs::read_dir(store.dir(&id)?.join("assets"))? {
-                let entry = entry?;
-                let name = entry.file_name().to_string_lossy().to_string();
-                if entry.file_type()?.is_file()
-                    && uuid(&name).is_ok()
-                    && !spec.assets.iter().any(|a| a.id == name)
-                {
-                    fs::remove_file(entry.path())?;
-                }
+            if let Err(error) = store.recover_assets(&id) {
+                tracing::warn!(artifact_id = %id, reason = %error.1, "asset recovery failed");
             }
-            tx.commit()?;
         }
         Ok(store)
+    }
+    fn recover_assets(&self, id: &str) -> Result<()> {
+        let mut c = self.artifact(id)?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let raw: String = tx.query_row(
+            "SELECT spec FROM versions ORDER BY version DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )?;
+        let spec: Spec = serde_json::from_str(&raw)?;
+        for entry in fs::read_dir(self.dir(id)?.join("assets"))? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            if entry.file_type()?.is_file()
+                && uuid(&name).is_ok()
+                && !spec.assets.iter().any(|a| a.id == name)
+            {
+                fs::remove_file(entry.path())?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
     pub fn with_limits(mut self, artifact: u64, asset: usize) -> Self {
         self.max_artifact_bytes = artifact;
@@ -364,16 +370,12 @@ impl Store {
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let mut out = vec![];
+        let mut unavailable = vec![];
         for (id, created, pinned) in rows {
-            // Listing does not load compiled bundles. Edits include both code
-            // versions and saved actions; pinning does not change this time.
-            let artifact = self.artifact(&id)?;
-            let (version, raw, updated): (i64, String, i64) = artifact.query_row(
-                "SELECT version,spec,MAX(created_at,COALESCE((SELECT MAX(created_at) FROM events),0)) FROM versions ORDER BY version DESC LIMIT 1",
-                [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )?;
-            let spec: Spec = serde_json::from_str(&raw)?;
-            out.push(json!({"id":id,"title":spec.title,"version":version,"created_at":created,"updated_at":updated,"pinned":pinned,"kind":spec.kind}));
+            match self.library_entry(&id, created, pinned) {
+                Ok(entry) => out.push(entry),
+                Err(error) => unavailable.push(json!({"id":id, "reason":error.1})),
+            }
         }
         out.sort_by(|a, b| {
             b["pinned"]
@@ -381,7 +383,24 @@ impl Store {
                 .cmp(&a["pinned"].as_bool())
                 .then_with(|| b["updated_at"].as_i64().cmp(&a["updated_at"].as_i64()))
         });
-        Ok(json!({"artifacts":out}))
+        let mut library = json!({"artifacts":out});
+        if !unavailable.is_empty() {
+            library["unavailable"] = Value::Array(unavailable);
+        }
+        Ok(library)
+    }
+    fn library_entry(&self, id: &str, created: i64, pinned: bool) -> Result<Value> {
+        // Listing does not load compiled bundles. Edits include both code
+        // versions and saved actions; pinning does not change this time.
+        let artifact = self.artifact(id)?;
+        let (version, raw, updated): (i64, String, i64) = artifact.query_row(
+                "SELECT version,spec,MAX(created_at,COALESCE((SELECT MAX(created_at) FROM events),0)) FROM versions ORDER BY version DESC LIMIT 1",
+                [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+        let spec: Spec = serde_json::from_str(&raw)?;
+        Ok(
+            json!({"id":id,"title":spec.title,"version":version,"created_at":created,"updated_at":updated,"pinned":pinned,"kind":spec.kind}),
+        )
     }
     pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
         if !state.is_object() || state.to_string().len() > 1_000_000 {
@@ -422,6 +441,13 @@ impl Store {
         let row: Option<(i64,String,String)> = c.query_row("SELECT version,spec,bundle FROM versions WHERE version=COALESCE(?1,(SELECT MAX(version) FROM versions))", [version], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
         let (v, s, b) = row.ok_or_else(Error::missing)?;
         Ok((v, serde_json::from_str(&s)?, b))
+    }
+    pub fn snapshot_for_edit(&self, id: &str, expected: i64) -> Result<(Spec, String)> {
+        let (version, spec, bundle) = self.snapshot(id, None)?;
+        if version != expected {
+            return Err(Error::conflict());
+        }
+        Ok((spec, bundle))
     }
     pub fn get(&self, id: &str, version: Option<i64>, owner: bool) -> Result<Value> {
         let mut c = self.artifact(id)?;
@@ -509,7 +535,7 @@ impl Store {
         Ok(json!({"artifact_id":id,"version":version+1}))
     }
     pub fn register(&self, r: Register) -> Result<Value> {
-        let (_, mut spec, bundle) = self.snapshot(&r.artifact_id, None)?;
+        let (mut spec, bundle) = self.snapshot_for_edit(&r.artifact_id, r.expected_version)?;
         if spec.kind == Kind::Presentation {
             return Err(Error::bad(
                 "Presentation controls are server-owned; update slides instead",
@@ -569,7 +595,7 @@ impl Store {
                 None,
             ));
         }
-        let (_, mut spec, bundle) = self.snapshot(&u.artifact_id, None)?;
+        let (mut spec, bundle) = self.snapshot_for_edit(&u.artifact_id, u.expected_version)?;
         if spec.assets.len() >= 128 {
             return Err(Error::bad("At most 128 assets per artifact"));
         }
@@ -924,13 +950,13 @@ impl Store {
             .optional()?
             .is_some())
     }
-    pub fn share_session(&self, token: &str, id: &str) -> Result<Actor> {
+    pub fn share_session(&self, token: &str, id: &str, link: &str) -> Result<Actor> {
         let c = self.catalog()?;
-        let actor = c.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?;
+        let actor = c.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0 AND shares.id=?4", params![hash(token),id,now(),link], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?;
         if let Some(actor) = actor {
             return Ok(actor);
         }
-        c.query_row("SELECT actor_id,name,can_edit FROM public_sessions JOIN public_links ON public_sessions.link_id=public_links.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND enabled=1", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?.ok_or_else(Error::unauthorized)
+        c.query_row("SELECT actor_id,name,can_edit FROM public_sessions JOIN public_links ON public_sessions.link_id=public_links.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND enabled=1 AND public_links.id=?4", params![hash(token),id,now(),link], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?.ok_or_else(Error::unauthorized)
     }
 }
 
@@ -939,6 +965,61 @@ mod tests {
     use super::*;
     fn spec() -> Spec {
         serde_json::from_value(json!({"title":"Test","source":"export default ()=>null", "css":"", "actions":{},"assets":[]})).unwrap()
+    }
+    #[test]
+    fn unavailable_artifact_does_not_hide_healthy_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().into()).unwrap();
+        let healthy = store.create(spec(), json!({}), "bundle").unwrap();
+        let missing = Uuid::new_v4().to_string();
+        store
+            .catalog()
+            .unwrap()
+            .execute(
+                "INSERT INTO artifacts(id,created_at) VALUES(?1,0)",
+                [&missing],
+            )
+            .unwrap();
+        let assets = store.dir(&missing).unwrap().join("assets");
+        fs::create_dir_all(&assets).unwrap();
+        let retained = assets.join(Uuid::new_v4().to_string());
+        fs::write(&retained, b"saved asset").unwrap();
+        let recovered = Store::new(dir.path().into()).unwrap();
+        let listed = recovered.list().unwrap();
+        assert_eq!(listed["artifacts"][0]["id"], healthy["artifact_id"]);
+        assert_eq!(listed["unavailable"][0]["id"], missing);
+        assert_eq!(fs::read(retained).unwrap(), b"saved asset");
+    }
+    #[test]
+    fn version_must_match_at_snapshot_and_at_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().into()).unwrap();
+        let created = store.create(spec(), json!({}), "old bundle").unwrap();
+        let id = created["artifact_id"].as_str().unwrap();
+        assert!(matches!(
+            store.snapshot_for_edit(id, 2),
+            Err(Error(axum::http::StatusCode::CONFLICT, _, _))
+        ));
+        let (snapshot, bundle) = store.snapshot_for_edit(id, 1).unwrap();
+        store.save_version(id, 1, &snapshot, "new bundle").unwrap();
+        assert_eq!(
+            store.save_version(id, 1, &snapshot, &bundle).unwrap_err().0,
+            axum::http::StatusCode::CONFLICT
+        );
+        assert_eq!(store.snapshot(id, None).unwrap().2, "new bundle");
+    }
+    #[test]
+    fn legacy_components_and_explicit_empty_components_are_distinct() {
+        let legacy = spec();
+        assert!(!legacy.components.is_empty());
+        let mut raw = serde_json::to_value(legacy).unwrap();
+        raw["components"] = json!({});
+        assert!(
+            serde_json::from_value::<Spec>(raw)
+                .unwrap()
+                .components
+                .is_empty()
+        );
     }
     #[test]
     fn pins_migrate_and_survive_restart_and_asset_recovery() {

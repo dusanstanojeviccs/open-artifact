@@ -289,10 +289,11 @@ async fn redeem(
 ) -> Result<Response> {
     auth::throttle(&app)?;
     let code = service::string(&args, "code")?;
+    let link = store::uuid(&id)?;
     let (artifact_id, token) = app.blocking(move |s| s.redeem(&id, &code)).await?;
     Ok(auth::session_response(
         &app,
-        &format!("oa_share_{artifact_id}"),
+        &format!("oa_link_{link}"),
         &format!("/api/artifacts/{artifact_id}"),
         &token,
         json!({"artifact_id":artifact_id}),
@@ -492,12 +493,13 @@ async fn open_public(
     Json(body): Json<PublicVisitor>,
 ) -> Result<Response> {
     auth::throttle_public(&app)?;
+    let link = store::uuid(&id)?;
     let (artifact_id, token) = app
         .blocking(move |s| s.open_public(&id, &body.name))
         .await?;
     Ok(auth::session_response(
         &app,
-        &format!("oa_share_{artifact_id}"),
+        &format!("oa_link_{link}"),
         &format!("/api/artifacts/{artifact_id}"),
         &token,
         json!({"artifact_id":artifact_id}),

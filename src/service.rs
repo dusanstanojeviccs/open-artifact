@@ -119,11 +119,9 @@ impl App {
             "update_artifact" | "update_components" => {
                 let u: Update = serde_json::from_value(args)?;
                 let id = u.artifact_id.clone();
-                let (v, mut spec, old_bundle) =
-                    self.blocking(move |s| s.snapshot(&id, None)).await?;
-                if v != u.expected_version {
-                    return Err(Error::conflict());
-                }
+                let (mut spec, old_bundle) = self
+                    .blocking(move |s| s.snapshot_for_edit(&id, u.expected_version))
+                    .await?;
                 if spec.kind == Kind::Presentation
                     && (u.source.is_some() || u.css.is_some() || u.components.is_some())
                 {
@@ -161,10 +159,6 @@ impl App {
                     spec.css = css;
                 }
                 if let Some(patch) = u.components {
-                    // Existing pre-component artifacts get their own initial snapshot on opt-in.
-                    if spec.components.is_empty() {
-                        spec.components = crate::components::defaults();
-                    }
                     for (path, source) in patch {
                         if !crate::components::valid_path(&path) {
                             return Err(Error::bad("Invalid component path"));

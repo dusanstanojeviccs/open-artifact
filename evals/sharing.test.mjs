@@ -68,6 +68,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         ...(owner ? { Authorization: `Bearer ${token}` } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
         ...(cookie ? { Cookie: cookie, Origin: origin } : {}),
+        ...(cookie?.startsWith("oa_link_")
+          ? { "X-Artifact-Link": cookie.slice(8, cookie.indexOf("=")) }
+          : {}),
         ...headers,
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -418,6 +421,57 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await mkdir("evals/results", { recursive: true });
+  await t.test(
+    "two invitation tabs keep their own identity and permissions",
+    async () => {
+      const isolated = await tool("create_artifact", {
+        title: "Identity check",
+        source:
+          "import {useArtifact} from '@artifact/sdk'; export default function App(){const {state,actor,can_edit,action}=useArtifact();return <main><p>{actor.name}</p><p>{state.by}</p><button disabled={!can_edit} onClick={()=>action('save',{})}>Save</button></main>}",
+        actions: {
+          save: {
+            source: "state.by=actor.name; return state;",
+            input_schema: { type: "object" },
+          },
+        },
+      });
+      const visitor = await browser.newContext();
+      try {
+        const tabs = [];
+        for (const [name, can_edit] of [
+          ["Editor", true],
+          ["Reader", false],
+        ]) {
+          const invite = await tool("create_share", {
+            artifact_id: isolated.artifact_id,
+            name,
+            can_edit,
+          });
+          const tab = await visitor.newPage();
+          await tab.goto(origin + invite.url);
+          await tab.getByLabel("Access code").fill(invite.code);
+          await tab.getByRole("button", { name: /Open artifact/ }).click();
+          const frame = tab.frameLocator('iframe[title="Identity check"]');
+          await expect(frame.getByText(name, { exact: true })).toBeVisible();
+          tabs.push(frame);
+        }
+        await expect(
+          tabs[1].getByRole("button", { name: "Save" }),
+        ).toBeDisabled();
+        await tabs[0].getByRole("button", { name: "Save" }).click();
+        await expect(tabs[0].getByText("Editor", { exact: true })).toHaveCount(
+          2,
+        );
+        assert.equal(
+          (await tool("get_artifact", { artifact_id: isolated.artifact_id }))
+            .state.by,
+          "Editor",
+        );
+      } finally {
+        await visitor.close();
+      }
+    },
+  );
   await t.test(
     "share sheet supports invitations, permissions, clipboard, export and responsive accessible layouts",
     async () => {

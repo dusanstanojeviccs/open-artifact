@@ -126,7 +126,8 @@ function Login({ onLogin, share }) {
 function query() {
   return Object.fromEntries(new URLSearchParams(location.search));
 }
-function Viewer({ id, onUnauthorized, onName }) {
+function Viewer({ id, link, onUnauthorized, onName }) {
+  const headers = link ? { "X-Artifact-Link": link } : undefined;
   const [data, setData] = useState(null),
     [bundle, setBundle] = useState(""),
     [error, setError] = useState(""),
@@ -242,13 +243,14 @@ function Viewer({ id, onUnauthorized, onName }) {
     );
   }
   async function fetchState() {
-    return api(`/api/artifacts/${id}${suffix}`);
+    return api(`/api/artifacts/${id}${suffix}`, undefined, undefined, headers);
   }
   async function load() {
     try {
       const d = await fetchState();
       const response = await fetch(
         `/api/artifacts/${id}/bundle?version=${d.version}`,
+        { headers },
       );
       if (!response.ok) throw new Error("Unable to load artifact code");
       const b = await response.text();
@@ -346,7 +348,12 @@ function Viewer({ id, onUnauthorized, onName }) {
           );
           if (!live.current.can_edit)
             throw new Error("This artifact is read-only");
-          result = await api(`/api/artifacts/${id}/actions`, params);
+          result = await api(
+            `/api/artifacts/${id}/actions`,
+            params,
+            "POST",
+            headers,
+          );
           actionLogs(result.logs, actionContext.name);
           recorder.current.add(
             "host",
@@ -387,6 +394,7 @@ function Viewer({ id, onUnauthorized, onName }) {
             throw new Error("Asset not available in this artifact version");
           const response = await fetch(
             `/api/artifacts/${id}/assets/${encodeURIComponent(params.id)}`,
+            { headers },
           );
           if (!response.ok) throw new Error("Unable to load asset");
           const bytes = await response.arrayBuffer();
@@ -573,6 +581,7 @@ function PublicArtifact({ link }) {
   return (
     <Viewer
       key={identity}
+      link={link}
       id={id}
       onUnauthorized={() => {
         sessionStorage.removeItem(`public:${link}`);
@@ -613,6 +622,7 @@ function App() {
     return (
       <Viewer
         id={sharedId}
+        link={share}
         onUnauthorized={() => {
           sessionStorage.removeItem(`share:${share}`);
           setSharedId(null);

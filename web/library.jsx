@@ -154,6 +154,20 @@ export default function Library({ user, Brand }) {
             </Label>
           </div>
         </div>
+        {data?.unavailable?.length > 0 && (
+          <Alert>
+            <AlertDescription>
+              Unavailable artifacts
+              <ul>
+                {data.unavailable.map(({ id, reason }) => (
+                  <li key={id}>
+                    {id} — {reason}
+                  </li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
         {error && (
           <Alert variant="destructive" className="library-error">
             <AlertDescription>{error}</AlertDescription>
@@ -188,7 +202,7 @@ export default function Library({ user, Brand }) {
             {search ? " matching your search" : ""}
           </p>
         )}
-        {data?.artifacts.length === 0 ? (
+        {data?.artifacts.length === 0 && !data.unavailable?.length ? (
           <div className="empty">
             <PanelsTopLeft aria-hidden="true" />
             <h2>No artifacts yet</h2>
@@ -208,7 +222,7 @@ export default function Library({ user, Brand }) {
               {copied ? "Copied" : "Copy MCP address"}
             </Button>
           </div>
-        ) : data && !items.length ? (
+        ) : data?.artifacts.length > 0 && !items.length ? (
           <div className="empty">
             <Search aria-hidden="true" />
             <h2>No matching artifacts</h2>
