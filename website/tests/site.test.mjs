@@ -360,7 +360,7 @@ test(
             .click();
           assert.match(
             await page.evaluate(() => navigator.clipboard.readText()),
-            /curl -fsSL https:\/\/openartifact.sh\/install.sh \| bash/,
+            /curl -fsSL https:\/\/raw\.githubusercontent\.com\/dusanstanojeviccs\/open-artifact\/main\/scripts\/install\.sh \| bash/,
           );
           await page.getByRole("link", { name: "Local setup" }).click();
           await expect(page).toHaveURL(origin + "/docs/local/");
