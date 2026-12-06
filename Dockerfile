@@ -7,7 +7,7 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY scripts ./scripts
 COPY web ./web
 COPY ui ./ui
-RUN --network=none node scripts/build.mjs
+RUN node scripts/build.mjs
 
 FROM rust:1.93-bookworm AS backend
 WORKDIR /app
