@@ -309,9 +309,9 @@ test(
           // returns to the same visual position without a gap or a jump.
           const widths = await page
             .locator(".model-logos")
-            .evaluateAll((els) =>
-              els.map((el) => el.getBoundingClientRect().width),
-            );
+            // Read layout widths before transforms; animated bounding rects
+            // can differ by subpixels due to compositor rounding.
+            .evaluateAll((els) => els.map((el) => el.offsetWidth));
           assert.equal(widths[0], widths[1]);
           await page.emulateMedia({ reducedMotion: "reduce" });
           await expect(track).toHaveCSS("animation-name", "none");
