@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   end-to-end:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -21,7 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev
-      - run: cargo install cargo-audit --locked
+      - name: Install verified cargo-audit binary
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://github.com/RustSec/rustsec/releases/download/cargo-audit%2Fv0.23.0/cargo-audit-x86_64-unknown-linux-musl-v0.23.0.tgz -o "$RUNNER_TEMP/cargo-audit.tgz"
+          printf '%s  %s\n' '4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811' "$RUNNER_TEMP/cargo-audit.tgz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/cargo-audit-x86_64-unknown-linux-musl-v0.23.0" >> "$GITHUB_PATH"
       - run: cargo audit
       - run: npx playwright install --with-deps chromium
       - run: cargo build --locked
