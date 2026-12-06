@@ -149,8 +149,13 @@ test(
             ["Claude", "ChatGPT", "DeepSeek", "Kimi", "Qwen", "Gemini"],
           );
           await expect(
-            page.locator(".model-section + .setup-section"),
-          ).toHaveCount(1);
+            page.locator(".setup-section, #start, #connect"),
+          ).toHaveCount(0);
+          const tiles = page.locator(".harness-logos li");
+          assert.deepEqual(await tiles.allTextContents(), [
+            "Claude Code", "Antigravity", "ChatGPT", "Cursor", "Codex", "OpenCode",
+          ]);
+          await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", "/harnesses/antigravity.svg");
           await expect(
             page.locator(".details-section, .capture-note, .client-caption"),
           ).toHaveCount(0);
@@ -254,7 +259,7 @@ test(
             samples[2].id,
           );
           const linkedImages = await page
-            .locator(".brand img, .model-logos img")
+            .locator(".brand img, .model-logos img, .harness-logos img")
             .evaluateAll((xs) =>
               xs.map((x) => ({
                 loaded: x.complete && x.naturalWidth > 0,
@@ -338,214 +343,43 @@ test(
       );
 
       await t.test(
-        "setup tabs copy complete commands and describe browser sign-in",
+        "quickstart copies the Docker command",
         async () => {
-          await expect(page.getByText("Step 1", { exact: true })).toBeVisible();
-          await expect(page.getByText("Step 2", { exact: true })).toBeVisible();
-          await page
-            .getByRole("button", { name: "Copy docker command" })
-            .click();
-          const copied = await page.evaluate(() =>
-            navigator.clipboard.readText(),
-          );
-          assert.match(copied, /docker run -d --name open-artifact/);
-          assert.match(copied, /open-artifact-data:\/data/);
-          assert.match(copied, /ARTIFACT_USERNAME=admin/);
-          assert.match(copied, /ARTIFACT_PASSWORD=/);
-          assert.doesNotMatch(
-            copied,
-            /--env-file|ALLOW_OUTSIDE_REQUESTS|HOST=|DATA_DIR=|API_TOKEN/,
-          );
-          await expect(
-            page.locator(".install-detail").getByRole("status"),
-          ).toContainText("Copied to clipboard");
-          await page.getByRole("tab", { name: "Local", exact: true }).click();
-          await page
-            .getByRole("button", { name: "Copy local command" })
-            .click();
-          const local = await page.evaluate(() =>
-            navigator.clipboard.readText(),
-          );
-          assert.match(
-            local,
-            /curl -fsSL https:\/\/install\.openartifact\.sh\/install\.sh \| bash/,
-          );
-          assert.equal(await page.getByRole("tab", { name: "Windows", exact: true }).count(), 0);
-          await page.getByText("Using PowerShell?", { exact: true }).click();
-          await page.getByRole("button", { name: "Copy powershell command" }).click();
-          assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Invoke-RestMethod 'https:\/\/install\.openartifact\.sh\/install\.sh'/);
-          await expect(
-            page.getByRole("link", { name: "Setup instructions" }),
-          ).toHaveAttribute("href", "/docs/local/");
-          await page.getByRole("tab", { name: "Local", exact: true }).focus();
-          await page.keyboard.press("ArrowRight");
-          await expect(
-            page.getByRole("tab", { name: "Railway", exact: true }),
-          ).toBeFocused();
-          await expect(
-            page.getByRole("tab", { name: "Railway", exact: true }),
-          ).toHaveAttribute("aria-selected", "true");
-          await page
-            .getByRole("button", { name: "Copy railway command" })
-            .click();
-          const railway = await page.evaluate(() =>
-            navigator.clipboard.readText(),
-          );
-          for (const command of [
-            "railway login",
-            "railway init",
-            "railway environment production",
-            "ARTIFACT_USERNAME=",
-            "ARTIFACT_PASSWORD=",
-            "railway volume add",
-            "railway domain --port 3000",
-            "railway up --detach",
-          ])
-            assert.ok(railway.includes(command));
-          assert.doesNotMatch(
-            await page.locator("#start").textContent(),
-            /YOUR_API_TOKEN|Skill setup for older clients|The building skill comes/,
-          );
-          await page.getByRole("link", { name: "Setup instructions" }).click();
-          await expect(page).toHaveURL(origin + "/docs/railway/");
           await visit("/docs/quickstart/");
           await page
             .getByRole("button", { name: "Copy terminal command" })
             .click();
-          assert.equal(
+          assert.match(
             await page.evaluate(() => navigator.clipboard.readText()),
-            copied,
+            /docker run -d --name open-artifact/,
           );
         },
       );
 
       await t.test(
-        "client tabs copy the matching setup and complete skill, including hosted URLs",
+        "connection guide includes instructions for each client in both themes",
         async () => {
-          await visit("/");
-          const connect = page.locator(".connect-detail");
-          await expect(
-            page.locator(".install-detail > p, .connect-detail > p"),
-          ).toHaveCount(0);
-          await expect(page.locator("#connect .setup-copy")).toContainText(
-            "Add the MCP URL to your AI client.",
-          );
-          await expect(page.locator(".harness-logos li")).toHaveCount(CLIENTS.length - 1);
-          const logoRows = await page
-            .locator(".harness-logos li")
-            .evaluateAll((els) =>
-              els.map((el) => el.getBoundingClientRect().y),
-            );
-          assert.ok(
-            logoRows.every((y) => y === logoRows[0]),
-            "Desktop client logos occupy one row",
-          );
+          await visit("/docs/connect/");
           for (const client of CLIENTS) {
             const setup = clientSetup(client.id);
-            await connect
-              .getByRole("tab", { name: client.label, exact: true })
-              .click();
-            await expect(
-              connect
-                .getByRole("tab", { name: client.label, exact: true })
-                .locator("img"),
-            ).toHaveAttribute("src", client.icon);
-            await expect(connect.getByRole("tabpanel")).toHaveAttribute(
-              "aria-labelledby",
-              `connect-tab-${client.id}`,
-            );
-            await connect
-              .getByRole("button", { name: `Copy ${setup.label}`, exact: true })
-              .click();
-            assert.equal(
-              await page.evaluate(() => navigator.clipboard.readText()),
-              setup.code,
-            );
-            if (skillCommand(client.id)) {
-              const card = await connect
-                .locator(".client-setup > .code-card")
-                .boundingBox();
-              const skill = await connect
-                .locator(".client-skill")
-                .boundingBox();
-              const summary = await connect.locator("summary").boundingBox();
-              assert.ok(
-                Math.abs(skill.x - card.x - 1) < 1 &&
-                  Math.abs(skill.width - card.width + 2) < 1,
-                "Skill divider spans the whole terminal",
-              );
-              assert.ok(
-                Math.abs(
-                  card.y + card.height - summary.y - summary.height - 1,
-                ) < 1,
-                "No empty footer below the skill row",
-              );
-              await connect.locator("summary").click();
-              await connect
-                .getByRole("button", {
-                  name: `Copy ${setup.label.toLowerCase()} skill command`,
-                  exact: true,
-                })
-                .click();
-              assert.equal(
-                await page.evaluate(() => navigator.clipboard.readText()),
-                skillCommand(client.id),
-              );
-            }
-          }
-          await connect
-            .getByRole("tab", { name: "Other", exact: true })
-            .focus();
-          await page.keyboard.press("ArrowRight");
-          await expect(
-            connect.getByRole("tab", { name: "Claude Code", exact: true }),
-          ).toBeFocused();
-          await expect(
-            page.getByRole("tab", { name: "Docker", exact: true }),
-          ).toHaveAttribute("aria-selected", "true");
-          await page.getByRole("tab", { name: "Railway", exact: true }).click();
-          await expect(connect.getByRole("tabpanel")).toContainText(
-            "https://your-server.up.railway.app/mcp",
-          );
-          for (const width of [1440, 768, 390, 320]) {
-            await page.setViewportSize({ width, height: 1000 });
-            for (const client of CLIENTS) {
-              await connect
-                .getByRole("tab", { name: client.label, exact: true })
-                .click();
-              if (skillCommand(client.id))
-                await connect.locator("summary").click();
-              assert.ok(
-                await page.evaluate(
-                  () => document.documentElement.scrollWidth <= innerWidth,
-                ),
-                `${client.id} fits ${width}px`,
-              );
-            }
-            if (width <= 600) {
-              const tabBar = await connect.getByRole("tablist").boundingBox();
-              for (const tab of await connect.getByRole("tab").all()) {
-                const bounds = await tab.boundingBox();
-                assert.ok(
-                  bounds.x >= tabBar.x - 1 &&
-                    bounds.x + bounds.width <= tabBar.x + tabBar.width + 1,
-                  "Every client icon fits in the mobile tab bar",
-                );
-              }
-            }
-            await connect.screenshot({
-              path: `${website}test-results/clients-${width}.png`,
+            const copy = page.getByRole("button", {
+              name: `Copy ${setup.label}`,
+              exact: true,
             });
-          }
-          await page.setViewportSize({ width: 1440, height: 1000 });
-          await visit("/docs/connect/");
-          for (const client of CLIENTS)
-            await expect(
-              page.getByRole("button", {
-                name: `Copy ${clientSetup(client.id).label}`,
+            await copy.click();
+            assert.equal(await page.evaluate(() => navigator.clipboard.readText()), setup.code);
+            const skill = skillCommand(client.id);
+            if (skill) {
+              const card = page.locator(".client-setup").filter({ has: copy });
+              await card.locator("summary").click();
+              await card.getByRole("button", {
+                name: `Copy ${setup.label.toLowerCase()} skill command`,
                 exact: true,
-              }),
-            ).toBeVisible();
+              }).click();
+              assert.equal(await page.evaluate(() => navigator.clipboard.readText()), skill);
+              await card.locator("summary").click();
+            }
+          }
           await expect(
             page.locator("h2").filter({ hasText: "The building skill" }),
           ).toBeVisible();

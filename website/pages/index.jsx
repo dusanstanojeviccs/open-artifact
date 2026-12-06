@@ -4,16 +4,8 @@ import { useState } from "react";
 import Brand, { GithubIcon } from "../components/Brand";
 import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
-import CopyCode from "../components/CopyCode";
-import ClientSetup from "../components/ClientSetup";
 import HarnessLogos from "../components/HarnessLogos";
-import {
-  DOCKER_COMMAND,
-  INSTALL_COMMAND,
-  POWERSHELL_COMMAND,
-  RAILWAY_COMMAND,
-  REPO,
-} from "../lib/site";
+import { REPO } from "../lib/site";
 
 function Arrow({ diagonal = false }) {
   return (
@@ -35,8 +27,6 @@ function Arrow({ diagonal = false }) {
 
 export default function Home() {
   const [menu, setMenu] = useState(false);
-  const [install, setInstall] = useState("docker");
-  const [client, setClient] = useState("claude");
   return (
     <div className="landing">
       <Head>
@@ -93,7 +83,6 @@ export default function Home() {
               GitHub
               <Arrow diagonal />
             </a>
-            <Link href="/docs/quickstart/">Setup</Link>
           </nav>
         </div>
       </header>
@@ -128,131 +117,7 @@ export default function Home() {
           <ArtifactGallery />
         </section>
         <ClientLogos />
-        <section
-          className="setup-section"
-          id="start"
-          aria-labelledby="setup-title"
-        >
-          <div className="section-heading section-pad">
-            <div>
-              <span className="section-index mono">Setup</span>
-              <h2 id="setup-title">Running the server</h2>
-            </div>
-            <p>
-              The server runs on your computer or a hosting service. Your AI
-              connects to it through MCP.
-            </p>
-          </div>
-          <div className="setup-row section-pad">
-            <div className="setup-copy">
-              <span className="step-index mono">Step 1</span>
-              <h3>Host the server</h3>
-              <p>
-                {install === "docker" ? (
-                  <>
-                    Choose a username and a password of at least 6 characters,
-                    then run this command. Open{" "}
-                    <a href="http://localhost:3000">localhost:3000</a> to sign
-                    in.
-                  </>
-                ) : install === "local" ? (
-                  <>
-                    Use Bash on Linux or macOS, or Git Bash or PowerShell on Windows x64.
-                    Choose your admin login when prompted. It starts the server in the background. Open{" "}
-                    <a href="http://localhost:3000">localhost:3000</a> to sign
-                    in.
-                  </>
-                ) : (
-                  <>
-                    Choose your username and password in the commands below.
-                    They create a Railway project with storage and deploy the
-                    server. Open the Railway address to sign in.
-                  </>
-                )}
-              </p>
-              <Link
-                className="text-link"
-                href={
-                  {
-                    docker: "/docs/quickstart/",
-                    local: "/docs/local/",
-                    railway: "/docs/railway/",
-                  }[install]
-                }
-              >
-                Setup instructions
-                <Arrow diagonal />
-              </Link>
-            </div>
-            <div className="install-detail">
-              <CopyCode
-                code={
-                  {
-                    docker: DOCKER_COMMAND,
-                    local: INSTALL_COMMAND,
-                    railway: RAILWAY_COMMAND,
-                  }[install]
-                }
-                label={
-                  {
-                    docker: "Docker",
-                    local: "Local",
-                    railway: "Railway",
-                  }[install]
-                }
-                tabs={[
-                  { id: "docker", label: "Docker" },
-                  { id: "local", label: "Local" },
-                  { id: "railway", label: "Railway" },
-                ]}
-                activeTab={install}
-                onTabChange={setInstall}
-              >
-                {install === "local" && (
-                  <details className="client-skill">
-                    <summary>Using PowerShell?</summary>
-                    <div className="client-skill-body">
-                      <CopyCode code={POWERSHELL_COMMAND} label="PowerShell" />
-                    </div>
-                  </details>
-                )}
-              </CopyCode>
-            </div>
-          </div>
-          <div className="setup-row connection-row section-pad" id="connect">
-            <div className="setup-copy">
-              <span className="step-index mono">Step 2</span>
-              <h3>Connect an AI client</h3>
-              <p>
-                Add the MCP URL to your AI client. Choose a web app or coding
-                tool below, then sign in and approve access. Web apps need a
-                publicly reachable HTTPS server.
-              </p>
-              {install === "railway" && (
-                <p>
-                  Replace <code>your-server.up.railway.app</code> with the
-                  domain Railway gave you.
-                </p>
-              )}
-              <Link className="text-link" href="/docs/connect/">
-                Connection guide
-                <Arrow diagonal />
-              </Link>
-            </div>
-            <div className="connect-detail">
-              <ClientSetup
-                client={client}
-                onClientChange={setClient}
-                origin={
-                  install === "railway"
-                    ? "https://your-server.up.railway.app"
-                    : "http://localhost:3000"
-                }
-              />
-            </div>
-          </div>
-          <HarnessLogos />
-        </section>
+        <HarnessLogos />
         <section
           className="why-section section-pad"
           id="why"

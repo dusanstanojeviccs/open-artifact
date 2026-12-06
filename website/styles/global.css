@@ -333,42 +333,6 @@ input:focus-visible,
   color: #a7abb3;
   padding-bottom: 2px;
 }
-.setup-section {
-  position: relative;
-  border-top: 1px solid var(--line);
-}
-.setup-section > .section-heading {
-  padding-top: 62px;
-  padding-bottom: 38px;
-}
-.setup-row {
-  display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  gap: 56px;
-  padding-top: 38px;
-  padding-bottom: 40px;
-  border-top: 1px solid var(--line);
-}
-.setup-copy {
-  padding-top: 3px;
-}
-.step-index {
-  color: #989da7;
-  display: block;
-  font-size: 11px;
-  margin-bottom: 19px;
-}
-.setup-copy h3 {
-  font-size: 28px;
-  font-weight: 500;
-  letter-spacing: -0.8px;
-}
-.setup-copy p {
-  margin-top: 13px;
-  color: #a5aab3;
-  font-size: 13px;
-  line-height: 1.8;
-}
 .text-link {
   display: inline-flex;
   align-items: center;
@@ -379,15 +343,6 @@ input:focus-visible,
 .text-link:hover {
   color: #fff !important;
   text-decoration: underline;
-}
-.setup-copy > .text-link {
-  display: flex;
-  width: fit-content;
-  margin-top: 22px;
-}
-.install-detail,
-.connect-detail {
-  min-width: 0;
 }
 .code-card {
   border: 1px solid #383b42;
@@ -484,10 +439,6 @@ input:focus-visible,
 }
 .railway-panel .button {
   font-size: 12px;
-}
-.connection-row {
-  padding-top: 40px;
-  padding-bottom: 46px;
 }
 
 .source-section {
@@ -611,9 +562,6 @@ input:focus-visible,
   .stack-glyph {
     font-size: 15px;
   }
-  .setup-row {
-    gap: 32px;
-  }
 }
 @media (max-width: 900px) {
   .nav-wrap,
@@ -683,21 +631,6 @@ input:focus-visible,
   }
   .section-heading > p {
     font-size: 11px;
-  }
-  .setup-section > .section-heading {
-    padding-top: 48px;
-    padding-bottom: 32px;
-  }
-  .setup-row {
-    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
-    gap: 24px;
-    padding-block: 32px;
-  }
-  .setup-copy h3 {
-    font-size: 24px;
-  }
-  .setup-copy p {
-    font-size: 12px;
   }
   .wide-break {
     display: none;
@@ -864,39 +797,6 @@ input:focus-visible,
     font-size: 12px;
     line-height: 1.8;
   }
-  .setup-section > .section-heading {
-    padding-top: 40px;
-    padding-bottom: 30px;
-  }
-  .setup-row {
-    grid-template-columns: 1fr;
-    padding-top: 27px;
-    padding-bottom: 30px;
-    gap: 26px;
-  }
-  .setup-copy {
-    position: relative;
-    padding-left: 28px;
-  }
-  .step-index {
-    position: absolute;
-    left: 0;
-    top: 10px;
-    font-size: 11px;
-    margin: 0;
-  }
-  .setup-copy h3 {
-    font-size: 25px;
-  }
-  .setup-copy p {
-    font-size: 13px;
-    line-height: 1.7;
-    margin-top: 12px;
-  }
-  .setup-copy > .text-link {
-    margin-top: 18px;
-    font-size: 11px;
-  }
   .code-card pre {
     font-size: 11px;
     line-height: 2;
@@ -999,11 +899,6 @@ input:focus-visible,
 }
 
 /* The install choices belong to the terminal they control. */
-.install-detail .code-toolbar {
-  padding: 0 16px 0 8px;
-  min-height: 51px;
-  gap: 12px;
-}
 .install-tabs {
   display: flex;
   align-self: stretch;
@@ -1029,24 +924,9 @@ input:focus-visible,
   background: #1c1e22;
 }
 @media (max-width: 700px) {
-  .setup-copy {
-    padding-left: 0;
-  }
-  .setup-copy .step-index {
-    position: static;
-    margin-bottom: 12px;
-  }
   .code-toolbar .install-tabs button {
     padding: 0 12px;
   }
-  .install-detail .code-toolbar {
-    padding-right: 10px;
-  }
-}
-
-.install-detail .code-card pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .client-setup > .code-card-tabs > .code-toolbar {
@@ -1170,15 +1050,6 @@ input:focus-visible,
   min-width: 64px;
   justify-content: center;
 }
-.setup-copy p a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  color: #d7d9de;
-}
-.setup-copy p code {
-  font: 0.9em var(--mono);
-  overflow-wrap: anywhere;
-}
 .harness-logos {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1206,7 +1077,7 @@ input:focus-visible,
   height: 28px;
   flex: none;
 }
-@media (max-width: 600px) {
+@media (max-width: 900px) {
   .harness-logos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1215,7 +1086,7 @@ input:focus-visible,
     font-size: 15px;
     gap: 10px;
   }
-  .harness-logos li:nth-child(3) {
+  .harness-logos li:nth-child(odd) {
     border-left: 0;
   }
   .harness-logos li:nth-child(n + 3) {

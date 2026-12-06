@@ -1,4 +1,7 @@
 {
+  "antigravity": {
+    "source": "https://antigravity.google/favicon.svg"
+  },
   "cursor": {
     "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/cursor.svg",
     "collection": "Lobe Icons (MIT)",
