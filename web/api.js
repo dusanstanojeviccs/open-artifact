@@ -1,0 +1,15 @@
+export async function api(path, body, method) {
+  const res = await fetch(path, {
+    method: method || (body ? "POST" : "GET"),
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const e = new Error(data.error || `Request failed (${res.status})`);
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+export const tool = (name, args) => api(`/api/tools/${name}`, args);

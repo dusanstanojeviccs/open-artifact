@@ -360,9 +360,22 @@ impl Store {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let mut out = vec![];
         for (id, created, pinned) in rows {
-            let (version, spec, _) = self.snapshot(&id, None)?;
-            out.push(json!({"id":id,"title":spec.title,"version":version,"created_at":created,"pinned":pinned,"kind":spec.kind}));
+            // Listing does not load compiled bundles. Edits include both code
+            // versions and saved actions; pinning does not change this time.
+            let artifact = self.artifact(&id)?;
+            let (version, raw, updated): (i64, String, i64) = artifact.query_row(
+                "SELECT version,spec,MAX(created_at,COALESCE((SELECT MAX(created_at) FROM events),0)) FROM versions ORDER BY version DESC LIMIT 1",
+                [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )?;
+            let spec: Spec = serde_json::from_str(&raw)?;
+            out.push(json!({"id":id,"title":spec.title,"version":version,"created_at":created,"updated_at":updated,"pinned":pinned,"kind":spec.kind}));
         }
+        out.sort_by(|a, b| {
+            b["pinned"]
+                .as_bool()
+                .cmp(&a["pinned"].as_bool())
+                .then_with(|| b["updated_at"].as_i64().cmp(&a["updated_at"].as_i64()))
+        });
         Ok(json!({"artifacts":out}))
     }
     pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
@@ -785,6 +798,66 @@ mod tests {
             axum::http::StatusCode::NOT_FOUND
         );
     }
+    #[test]
+    fn library_tracks_code_and_state_edits_without_pin_changing_edit_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::new(dir.path().into()).unwrap();
+        let first = s.create(spec(), json!({}), "bundle").unwrap()["artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let mut actionable = spec();
+        actionable.actions.insert(
+            "save".into(),
+            Action {
+                source: "state.saved=true; return state;".into(),
+                input_schema: json!({"type":"object"}),
+            },
+        );
+        let second = s.create(actionable, json!({}), "bundle").unwrap()["artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for (id, time) in [(&first, 100), (&second, 200)] {
+            s.artifact(id)
+                .unwrap()
+                .execute("UPDATE versions SET created_at=?1", [time])
+                .unwrap();
+        }
+        assert_eq!(s.list().unwrap()["artifacts"][0]["id"], second);
+        assert_eq!(s.list().unwrap()["artifacts"][0]["updated_at"], 200);
+        s.save_version(&first, 1, &spec(), "updated bundle")
+            .unwrap();
+        s.artifact(&first)
+            .unwrap()
+            .execute("UPDATE versions SET created_at=300 WHERE version=2", [])
+            .unwrap();
+        assert_eq!(s.list().unwrap()["artifacts"][0]["id"], first);
+        s.action(
+            &second,
+            ActionCall {
+                action: "save".into(),
+                input: json!({}),
+                expected_revision: 0,
+                expected_version: 1,
+                request_id: Uuid::new_v4().to_string(),
+            },
+            &Actor::owner("Owner"),
+        )
+        .unwrap();
+        s.artifact(&second)
+            .unwrap()
+            .execute("UPDATE events SET created_at=400", [])
+            .unwrap();
+        assert_eq!(s.list().unwrap()["artifacts"][0]["id"], second);
+        assert_eq!(s.list().unwrap()["artifacts"][0]["updated_at"], 400);
+        s.pin(&first, true).unwrap();
+        let items = s.list().unwrap();
+        assert_eq!(items["artifacts"][0]["id"], first);
+        assert_eq!(items["artifacts"][0]["updated_at"], 300);
+        assert_eq!(items["artifacts"][1]["updated_at"], 400);
+    }
+
     #[test]
     fn quotas_roll_back_versions_assets_and_state() {
         let dir = tempfile::tempdir().unwrap();

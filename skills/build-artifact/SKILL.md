@@ -59,6 +59,8 @@ export default function App() {
 
 `useArtifact()` exposes shared `state`, `revision`, code `version`, trusted `actor` (`id`, `name`, `role`), `can_edit`, `action(name,input)`, and `refresh()`. Await and catch actions. Disable editing controls for `!can_edit`; show meaningful loading and errors. The host refreshes other visitors' changes every three seconds. Local input drafts belong in React `useState`; persistent changes go through actions. Action calls from a frame are serialized. A stale revision fails instead of overwriting someone else's update; refresh and let the user retry. Never blindly replay a conflicting destructive action.
 
+The library renders the first view as a read-only thumbnail with `can_edit: false` and an empty query. Make that view useful from the supplied state without running an action on mount. Save changes in response to user interaction. Thumbnails load images only; provide a poster or fallback for video and audio.
+
 ## Routing: query parameters only
 
 Use `const [tab, setTab] = useQueryParam('tab', 'overview')` for tabs and multi-view flows. Setters preserve other parameters and the artifact/share path, push browser history, and support Back/Forward and reload. Pass `null` to delete a parameter. Use additional parameters for filters, selected items, or page numbers. Names beginning with `__` are reserved for the host. Do not use BrowserRouter, path navigation, direct `window.location`, or hash routing: the frame has an opaque origin and the host owns the URL. Query values are strings and untrusted input; validate IDs and parse numbers.

@@ -111,6 +111,8 @@ The catalog stores the artifact index, shares, and hashed sessions. Each artifac
 
 Frontends run inside an opaque-origin sandboxed iframe. They cannot read the host’s cookies, browser storage, or other artifacts. A restricted message bridge handles only that artifact’s actions, assets, and query navigation. Browser policy blocks external requests and nested frames.
 
+Library thumbnails use the same sandbox with a separate read-only bridge. They render the artifact's UI and saved state, but cannot run actions or change the host's URL. Only that artifact's images can load, within preview size limits. Previews unload when scrolled away.
+
 The owner API token can create and modify any artifact. Share codes are bearer credentials with owner-assigned names, not verified identities. Read-only shares cannot run actions; editable shares can run any registered action unless the action checks a finer rule. All viewers can read the complete state.
 
 This is a single-owner server with limited share recipients. QuickJS and SQLite run in the Rust process; this is not a separate OS container per artifact. Frontend JavaScript has no CPU quota. Keep dependencies patched, and do not treat it as hostile public multi-tenant code hosting.

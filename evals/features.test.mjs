@@ -364,6 +364,247 @@ test(
       },
     );
     await t.test(
+      "library uses shadcn, real previews and keyboard pinning in both themes",
+      async () => {
+        await expect(
+          page.getByRole("heading", { name: "Pinned", exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole("heading", { name: "Recents", exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.locator('.artifact-card[data-slot="card"]'),
+        ).toHaveCount(2);
+        await expect(page.locator("#artifact-search")).toHaveAttribute(
+          "data-slot",
+          "input",
+        );
+        const pin = page.getByRole("button", {
+          name: "Pin Tasks",
+          exact: true,
+        });
+        await pin.focus();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("button", { name: "Unpin Tasks", exact: true }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("button", { name: "Pin Tasks", exact: true }),
+        ).toBeFocused();
+        for (const theme of ["dark", "light"]) {
+          if (theme === "light")
+            await page
+              .getByRole("button", { name: "Switch to light theme" })
+              .click();
+          for (const width of [375, 768, 1280, 1920]) {
+            await page.setViewportSize({ width, height: 1000 });
+            await expect(
+              page.locator(".artifact-preview iframe").first(),
+            ).toHaveAttribute("sandbox", "allow-scripts");
+            assert.ok(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth,
+              ),
+            );
+            const audit = await new AxeBuilder({ page })
+              .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+              .analyze();
+            assert.deepEqual(
+              audit.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.target),
+              })),
+              [],
+              `${theme} ${width}`,
+            );
+          }
+        }
+        await page.reload();
+        await expect(
+          page.getByRole("button", { name: "Switch to dark theme" }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "Switch to dark theme" })
+          .click();
+        await page.setViewportSize({ width: 1440, height: 1000 });
+      },
+    );
+    await t.test(
+      "preview bridge blocks writes and foreign assets and keeps navigation inside the preview",
+      async () => {
+        const old = await call("get_artifact", {
+          artifact_id: deck.artifact_id,
+        });
+        const ownedAsset = old.spec.assets[0].id;
+        await page.goto(origin);
+        const appIframe = page.locator(
+          `a[href="/a/${app.artifact_id}"] iframe`,
+        );
+        await expect(appIframe).toHaveClass("is-ready");
+        const handle = await appIframe.elementHandle();
+        const sandbox = await handle.contentFrame();
+        await sandbox.locator("h1").waitFor();
+        await sandbox.evaluate(() => {
+          window.__previewAnswers = {};
+          addEventListener("message", (e) => {
+            if (e.source === parent && e.data?.channel === "artifact-host")
+              window.__previewAnswers[e.data.id] = e.data;
+          });
+        });
+        const requests = [];
+        const record = (r) => requests.push(r.url());
+        page.on("request", record);
+        await sandbox.evaluate((foreign) => {
+          parent.postMessage(
+            {
+              channel: "artifact",
+              id: 800,
+              method: "action",
+              params: { action: "save", input: {} },
+            },
+            "*",
+          );
+          parent.postMessage(
+            {
+              channel: "artifact",
+              id: 801,
+              method: "asset",
+              params: { id: foreign },
+            },
+            "*",
+          );
+          parent.postMessage(
+            {
+              channel: "artifact",
+              id: 802,
+              method: "navigate",
+              params: { key: "tab", value: "preview-only" },
+            },
+            "*",
+          );
+          parent.postMessage(
+            { channel: "artifact", id: 803, method: "refresh" },
+            "*",
+          );
+          parent.postMessage(
+            {
+              channel: "artifact",
+              id: 804,
+              method: "create_share",
+              params: { name: "Unauthorized" },
+            },
+            "*",
+          );
+        }, ownedAsset);
+        await expect
+          .poll(() =>
+            sandbox.evaluate(() => Object.keys(window.__previewAnswers).length),
+          )
+          .toBe(5);
+        const answers = await sandbox.evaluate(() => window.__previewAnswers);
+        assert.match(answers[800].error, /Open the artifact/);
+        assert.match(answers[801].error, /Image unavailable/);
+        assert.match(answers[804].error, /Open the artifact/);
+        assert.equal(answers[802].result.tab, "preview-only");
+        assert.equal(answers[803].result.can_edit, false);
+        assert.equal(new URL(page.url()).search, "");
+        assert.ok(
+          !requests.some(
+            (url) =>
+              url.includes("/actions") ||
+              url.includes("/assets/") ||
+              url.includes("create_share"),
+          ),
+        );
+        assert.equal(
+          await sandbox.evaluate(() => {
+            try {
+              return Boolean(parent.document);
+            } catch {
+              return false;
+            }
+          }),
+          false,
+        );
+        // Its own images remain readable in the presentation preview.
+        const deckIframe = page.locator(
+          `a[href="/a/${deck.artifact_id}"] iframe`,
+        );
+        const deckFrame = await (
+          await deckIframe.elementHandle()
+        ).contentFrame();
+        await deckFrame.locator("h1").waitFor();
+        await deckFrame.evaluate((id) => {
+          addEventListener("message", (e) => {
+            if (e.source === parent && e.data?.id === 805)
+              window.__imageReply = e.data;
+          });
+          parent.postMessage(
+            { channel: "artifact", id: 805, method: "asset", params: { id } },
+            "*",
+          );
+        }, ownedAsset);
+        await expect
+          .poll(() =>
+            deckFrame.evaluate(
+              () => window.__imageReply?.result?.bytes.byteLength || 0,
+            ),
+          )
+          .toBeGreaterThan(0);
+        page.off("request", record);
+        assert.equal(
+          (await call("get_artifact", { artifact_id: deck.artifact_id }))
+            .revision,
+          old.revision,
+        );
+        // Filtering disposes of frames rather than leaving hidden apps running.
+        await page
+          .getByLabel("Search artifacts", { exact: true })
+          .fill("no matching title");
+        await expect(page.locator(".artifact-preview iframe")).toHaveCount(0);
+        await expect(
+          page.getByRole("heading", { name: "No matching artifacts" }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Clear filters" }).click();
+        await expect(page.locator(".artifact-card")).toHaveCount(2);
+      },
+    );
+    await t.test(
+      "library distinguishes a load error from an empty collection",
+      async () => {
+        await page.route("**/api/artifacts", (route) =>
+          route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({ error: "Temporarily unavailable" }),
+          }),
+        );
+        await page.goto(origin);
+        await expect(page.getByRole("alert")).toContainText(
+          "Temporarily unavailable",
+        );
+        await expect(
+          page.getByRole("heading", { name: "No artifacts yet" }),
+        ).toHaveCount(0);
+        await page.unroute("**/api/artifacts");
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(page.locator(".artifact-card")).toHaveCount(2);
+        await page.route("**/api/artifacts", (route) =>
+          route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify({ artifacts: [] }),
+          }),
+        );
+        await page.goto(origin);
+        await expect(
+          page.getByRole("heading", { name: "No artifacts yet" }),
+        ).toBeVisible();
+        await expect(page.locator(".artifact-preview iframe")).toHaveCount(0);
+        await page.unroute("**/api/artifacts");
+      },
+    );
+    await t.test(
       "presentation controls, query routing, notes, fullscreen and history work",
       async () => {
         await page.goto(`${origin}/a/${deck.artifact_id}?keep=yes`);

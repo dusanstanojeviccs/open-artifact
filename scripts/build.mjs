@@ -1,17 +1,46 @@
 import { build } from "esbuild";
-import { mkdir, copyFile } from "node:fs/promises";
+import { compile } from "tailwindcss";
+import { Scanner } from "@tailwindcss/oxide";
+import { createRequire } from "node:module";
+import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
+const require = createRequire(import.meta.url);
 await mkdir("dist", { recursive: true });
-await build({
+const result = await build({
   entryPoints: ["web/shell.jsx"],
   bundle: true,
   outfile: "dist/shell.js",
   minify: true,
   jsx: "automatic",
+  metafile: true,
+  alias: { "@": resolve("ui") },
   define: { "process.env.NODE_ENV": '"production"' },
 });
+// Compile the host's actual shadcn components from the same local packages used
+// by artifacts. Only scan modules in this bundle, without filesystem globbing.
+const sources = await Promise.all(
+  Object.keys(result.metafile.inputs)
+    .filter((name) => /^(web|ui)\//.test(name))
+    .map(async (name) => ({
+      content: await readFile(name, "utf8"),
+      extension: "tsx",
+    })),
+);
+const scanner = new Scanner({ sources: [] });
+const [base, theme, animations, shell] = await Promise.all([
+  readFile(require.resolve("tailwindcss/index.css"), "utf8"),
+  readFile("ui/theme.css", "utf8"),
+  readFile("node_modules/tw-animate-css/dist/tw-animate.css", "utf8"),
+  readFile("web/shell.css", "utf8"),
+]);
+const tailwind = await compile(`${base}\n${theme}\n${animations}`);
+await writeFile(
+  "dist/shell.css",
+  tailwind.build(scanner.scanFiles(sources)) + "\n" + shell,
+);
 await Promise.all(
-  ["index.html", "shell.css", "frame.html", "frame.js"].map((name) =>
+  ["index.html", "frame.html", "frame.js"].map((name) =>
     copyFile(`web/${name}`, `dist/${name}`),
   ),
 );
-console.log("Built host UI and sandbox bootstrap.");
+console.log("Built host UI with local shadcn/Tailwind and sandbox bootstrap.");

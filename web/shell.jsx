@@ -1,21 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-async function api(path, body, method) {
-  const res = await fetch(path, {
-    method: method || (body ? "POST" : "GET"),
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    const e = new Error(data.error || `Request failed (${res.status})`);
-    e.status = res.status;
-    throw e;
-  }
-  return data;
-}
-const tool = (name, args) => api(`/api/tools/${name}`, args);
+import { api, tool } from "./api";
+import Library from "./library";
+import "./theme";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
 function Brand() {
   return (
     <a className="brand" href="/">
@@ -26,16 +20,15 @@ function Brand() {
           d="M12 39Q12 12 40 12H81L67 28H42Q29 28 29 42V63L12 81ZM88 61Q88 88 60 88H19L33 72H58Q71 72 71 58V37L88 19Z"
         />
       </svg>{" "}
-      open artifact
-      <span className="alpha">ALPHA</span>
+      <span>Open Artifact</span>
     </a>
   );
 }
 function ErrorMessage({ error }) {
   return error ? (
-    <p className="error" role="alert">
-      {error}
-    </p>
+    <Alert variant="destructive" className="error">
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
   ) : null;
 }
 function Login({ onLogin, share }) {
@@ -77,42 +70,42 @@ function Login({ onLogin, share }) {
         </p>
         <form onSubmit={submit}>
           {share ? (
-            <label>
+            <Label>
               Access code
-              <input
+              <Input
                 name="code"
                 type="password"
                 autoComplete="off"
                 required
                 autoFocus
               />
-            </label>
+            </Label>
           ) : (
             <>
-              <label>
+              <Label>
                 Username
-                <input
+                <Input
                   name="username"
                   autoComplete="username"
                   required
                   autoFocus
                 />
-              </label>
-              <label>
+              </Label>
+              <Label>
                 Password
-                <input
+                <Input
                   name="password"
                   type="password"
                   autoComplete="current-password"
                   required
                 />
-              </label>
+              </Label>
             </>
           )}
           <ErrorMessage error={error} />
-          <button className="primary" disabled={busy}>
+          <Button className="primary" disabled={busy}>
             {busy ? "Opening…" : share ? "Open artifact →" : "Sign in →"}
-          </button>
+          </Button>
         </form>
         <p className="fine">
           {share
@@ -124,169 +117,6 @@ function Login({ onLogin, share }) {
         OPEN ARTIFACT <span>Apps and presentations on your server.</span>
       </footer>
     </div>
-  );
-}
-function Library({ user }) {
-  const [data, setData] = useState(null),
-    [error, setError] = useState(""),
-    [pending, setPending] = useState(null);
-  const [search, setSearch] = useState(
-    new URLSearchParams(location.search).get("q") || "",
-  );
-  const [onlyPinned, setOnlyPinned] = useState(false);
-  useEffect(() => {
-    api("/api/artifacts")
-      .then(setData)
-      .catch((e) => setError(e.message));
-  }, []);
-  async function pin(artifact) {
-    setError("");
-    setPending(artifact.id);
-    try {
-      await tool("pin_artifact", {
-        artifact_id: artifact.id,
-        pinned: !artifact.pinned,
-      });
-      setData(await api("/api/artifacts"));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setPending(null);
-    }
-  }
-  const items = (data?.artifacts || []).filter(
-    (a) =>
-      (!onlyPinned || a.pinned) &&
-      `${a.title} ${a.kind}`
-        .toLocaleLowerCase()
-        .includes(search.trim().toLocaleLowerCase()),
-  );
-  return (
-    <>
-      <header className="topbar">
-        <Brand />
-        <div className="user">
-          <span>{user.name}</span>
-          <button
-            className="quiet"
-            onClick={async () => {
-              try {
-                await api("/api/logout", {});
-                location.reload();
-              } catch (e) {
-                setError(e.message);
-              }
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </header>
-      <main className="library">
-        <div className="library-heading">
-          <div>
-            <h1>Artifacts</h1>
-            <p className="muted">Apps and presentations on this server.</p>
-          </div>
-          <div className="count">
-            {data?.artifacts.length ?? "—"} <span>artifacts</span>
-          </div>
-        </div>
-        <div className="library-search">
-          <label htmlFor="artifact-search">
-            Search artifacts
-            <input
-              id="artifact-search"
-              type="search"
-              value={search}
-              placeholder="Search by name or type"
-              onChange={(e) => {
-                setSearch(e.target.value);
-                const u = new URL(location.href);
-                if (e.target.value) u.searchParams.set("q", e.target.value);
-                else u.searchParams.delete("q");
-                history.replaceState(null, "", u);
-              }}
-            />
-          </label>
-          <label className="pinned-filter">
-            <input
-              type="checkbox"
-              checked={onlyPinned}
-              onChange={(e) => setOnlyPinned(e.target.checked)}
-            />
-            Pinned only
-          </label>
-        </div>
-        <ErrorMessage error={error} />
-        {!data && !error && <p role="status">Loading artifacts…</p>}
-        {data && (
-          <p className="library-results" role="status">
-            {items.length} {items.length === 1 ? "artifact" : "artifacts"}
-            {search ? " matching your search" : ""}
-          </p>
-        )}
-        {data?.artifacts.length === 0 ? (
-          <div className="empty">
-            <h2>No artifacts yet</h2>
-            <p>
-              Connect an AI client to this MCP endpoint to create an app or
-              presentation.
-            </p>
-            <code>{location.origin}/mcp</code>
-          </div>
-        ) : data && !items.length ? (
-          <div className="empty">
-            <h2>No matching artifacts</h2>
-            <p>Change your search or turn off the pinned filter.</p>
-            <button
-              onClick={() => {
-                setSearch("");
-                setOnlyPinned(false);
-                const u = new URL(location.href);
-                u.searchParams.delete("q");
-                history.replaceState(null, "", u);
-              }}
-            >
-              Clear filters
-            </button>
-          </div>
-        ) : (
-          <div className="artifact-grid">
-            {items.map((a) => (
-              <article className="artifact-card" key={a.id}>
-                <a className="artifact-open" href={`/a/${a.id}`}>
-                  <div className="card-kind">
-                    {a.kind === "presentation" ? "Presentation" : "App"}
-                    <span aria-hidden="true">↗</span>
-                  </div>
-                  <div className="card-meta">
-                    <h2>{a.title}</h2>
-                    <span className="version">v{a.version}</span>
-                  </div>
-                  <p>
-                    Created{" "}
-                    {new Date(a.created_at * 1000).toLocaleDateString(
-                      undefined,
-                      { month: "short", day: "numeric", year: "numeric" },
-                    )}
-                  </p>
-                </a>
-                <button
-                  className="pin-artifact"
-                  aria-label={`${a.pinned ? "Unpin" : "Pin"} ${a.title}`}
-                  aria-pressed={a.pinned}
-                  disabled={pending !== null}
-                  onClick={() => pin(a)}
-                >
-                  {pending === a.id ? "Saving…" : a.pinned ? "Pinned" : "Pin"}
-                </button>
-              </article>
-            ))}
-          </div>
-        )}
-      </main>
-    </>
   );
 }
 function ShareDialog({ id, onClose }) {
@@ -342,56 +172,56 @@ function ShareDialog({ id, onClose }) {
       >
         <div className="modal-title">
           <h2 id="share-title">Share this artifact</h2>
-          <button
+          <Button
             className="quiet"
             onClick={onClose}
             aria-label="Close sharing"
           >
             ✕
-          </button>
+          </Button>
         </div>
         <p className="muted">
           Give each person their own access code and identity. Everyone with
           access sees the same saved data.
         </p>
         <form onSubmit={submit}>
-          <label>
+          <Label>
             Recipient name
-            <input
+            <Input
               name="name"
               maxLength={80}
               required
               placeholder="e.g. Alex"
             />
-          </label>
-          <label className="checkbox">
-            <input name="edit" type="checkbox" defaultChecked />
+          </Label>
+          <Label className="checkbox">
+            <Checkbox name="edit" defaultChecked />
             Allow actions that change shared state
-          </label>
-          <button className="primary" disabled={busy}>
+          </Label>
+          <Button className="primary" disabled={busy}>
             Create access code
-          </button>
+          </Button>
         </form>
         <ErrorMessage error={error} />
         {created && (
           <div className="share-result">
             <strong>Ready for {created.name}</strong>
-            <label>
+            <Label>
               Link
-              <input
+              <Input
                 readOnly
                 value={`${location.origin}${created.url}`}
                 onFocus={(e) => e.target.select()}
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               Private access code
-              <input
+              <Input
                 readOnly
                 value={created.code}
                 onFocus={(e) => e.target.select()}
               />
-            </label>
+            </Label>
             <p className="fine">
               Copy this code now. It cannot be shown again.
             </p>
@@ -406,7 +236,7 @@ function ShareDialog({ id, onClose }) {
                   {s.name}
                   <small>{s.can_edit ? "Can interact" : "View only"}</small>
                 </span>
-                <button
+                <Button
                   className="quiet danger"
                   onClick={async () => {
                     try {
@@ -422,7 +252,7 @@ function ShareDialog({ id, onClose }) {
                   }}
                 >
                   Revoke
-                </button>
+                </Button>
               </div>
             ))}
         </div>
@@ -672,9 +502,9 @@ function Viewer({ id, onUnauthorized }) {
         </div>
         <div className="viewer-controls">
           {data?.spec.kind === "presentation" && (
-            <button ref={fullButton} onClick={toggleFullscreen}>
+            <Button ref={fullButton} onClick={toggleFullscreen}>
               {fullscreen ? "Exit fullscreen" : "Fullscreen"}
-            </button>
+            </Button>
           )}
           {data && (
             <span className="identity">
@@ -684,14 +514,14 @@ function Viewer({ id, onUnauthorized }) {
             </span>
           )}
           {data?.actor.role === "owner" && (
-            <button onClick={() => setSharing(true)}>Share ↗</button>
+            <Button onClick={() => setSharing(true)}>Share ↗</Button>
           )}
         </div>
       </header>
       {updated && (
         <div className="notice">
           A new version is available.{" "}
-          <button onClick={() => location.reload()}>Reload artifact</button>
+          <Button onClick={() => location.reload()}>Reload artifact</Button>
         </div>
       )}
       {historical && (
@@ -758,7 +588,7 @@ function App() {
   return parts[1] === "a" ? (
     <Viewer id={parts[2]} onUnauthorized={() => setUser(null)} />
   ) : (
-    <Library user={user} />
+    <Library user={user} Brand={Brand} />
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
