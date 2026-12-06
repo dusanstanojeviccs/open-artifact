@@ -32,8 +32,6 @@ Downloads a precompiled release with Node, React, Tailwind, and the supported UI
 
 **Docker**
 
-The first Docker Hub image is not published yet; registry credentials still need to be configured. To try the current checkout now, run `docker build -t dusanstanojeviccs/open-artifact:latest .`, then use the command below.
-
 Choose your username and replace the password below (at least 12 characters):
 
 ```sh
