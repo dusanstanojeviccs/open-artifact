@@ -1,9 +1,9 @@
 export const CLIENTS = [
-  { id: "claude", label: "Claude" },
-  { id: "cursor", label: "Cursor" },
-  { id: "codex", label: "Codex" },
-  { id: "opencode", label: "OpenCode" },
-  { id: "other", label: "Other" },
+  { id: "claude", label: "Claude", icon: "/clients/claude.svg" },
+  { id: "cursor", label: "Cursor", icon: "/harnesses/cursor.svg" },
+  { id: "codex", label: "Codex", icon: "/harnesses/codex.svg" },
+  { id: "opencode", label: "OpenCode", icon: "/harnesses/opencode.svg" },
+  { id: "other", label: "Other", icon: "/harnesses/mcp.svg" },
 ];
 
 export const SKILL_FILES = [

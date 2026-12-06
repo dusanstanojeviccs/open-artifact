@@ -6,6 +6,7 @@ import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
 import CopyCode from "../components/CopyCode";
 import ClientSetup from "../components/ClientSetup";
+import HarnessLogos from "../components/HarnessLogos";
 import {
   DOCKER_COMMAND,
   LOCAL_COMMAND,
@@ -34,6 +35,7 @@ function Arrow({ diagonal = false }) {
 export default function Home() {
   const [menu, setMenu] = useState(false);
   const [install, setInstall] = useState("docker");
+  const [client, setClient] = useState("claude");
   return (
     <div className="landing">
       <Head>
@@ -145,8 +147,27 @@ export default function Home() {
               <span className="step-index mono">Step 1</span>
               <h3>Host the server</h3>
               <p>
-                Run it on your computer or on Railway. Everything needed to
-                build artifacts is included.
+                {install === "docker" ? (
+                  <>
+                    Choose a username and a password of at least 12 characters,
+                    then run this command. Open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a> to sign
+                    in.
+                  </>
+                ) : install === "local" ? (
+                  <>
+                    Run the installer on Linux or macOS and choose your login
+                    when asked. It starts the server in the background. Open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a> to sign
+                    in.
+                  </>
+                ) : (
+                  <>
+                    Choose your username and password in the commands below.
+                    They create a Railway project with storage and deploy the
+                    server. Open the Railway address to sign in.
+                  </>
+                )}
               </p>
               <Link
                 className="text-link"
@@ -184,28 +205,6 @@ export default function Home() {
                 activeTab={install}
                 onTabChange={setInstall}
               />
-              <p className="setup-note">
-                {install === "docker" ? (
-                  <>
-                    Choose your username and a password of at least 12
-                    characters. Open{" "}
-                    <a href="http://localhost:3000">localhost:3000</a> and sign
-                    in.
-                  </>
-                ) : install === "local" ? (
-                  <>
-                    Linux and macOS. Choose your login when asked, then open{" "}
-                    <a href="http://localhost:3000">localhost:3000</a>. The
-                    server runs in the background.
-                  </>
-                ) : (
-                  <>
-                    Choose your login before running. This creates a project,
-                    uses its production environment, adds persistent storage and
-                    deploys. Open the Railway address to sign in.
-                  </>
-                )}
-              </p>
             </div>
           </div>
           <div className="setup-row connection-row section-pad" id="connect">
@@ -213,9 +212,29 @@ export default function Home() {
               <span className="step-index mono">Step 2</span>
               <h3>Connect an AI client</h3>
               <p>
-                Choose your client and connect it to your server. Sign in with
-                your Open Artifact username and password when the browser opens.
+                Add the MCP URL to your AI client. Sign in in your browser and
+                approve the connection. If your client asks for a code or
+                callback URL, paste it back into the terminal.
               </p>
+              {client === "cursor" && (
+                <p>
+                  Merge this into <code>.cursor/mcp.json</code> in your project.
+                  In Cursor Settings → Tools &amp; MCP, enable Open Artifact and
+                  connect.
+                </p>
+              )}
+              {client === "other" && (
+                <p>
+                  Choose Streamable HTTP and browser authentication in your
+                  client’s MCP settings.
+                </p>
+              )}
+              {install === "railway" && (
+                <p>
+                  Replace <code>your-server.up.railway.app</code> with the
+                  domain Railway gave you.
+                </p>
+              )}
               <Link className="text-link" href="/docs/connect/">
                 Connection guide
                 <Arrow diagonal />
@@ -223,20 +242,17 @@ export default function Home() {
             </div>
             <div className="connect-detail">
               <ClientSetup
+                client={client}
+                onClientChange={setClient}
                 origin={
                   install === "railway"
                     ? "https://your-server.up.railway.app"
                     : "http://localhost:3000"
                 }
               />
-              {install === "railway" && (
-                <p className="setup-note">
-                  Replace <code>your-server.up.railway.app</code> with the
-                  domain Railway gave you.
-                </p>
-              )}
             </div>
           </div>
+          <HarnessLogos />
         </section>
         <section
           className="why-section section-pad"
@@ -244,8 +260,7 @@ export default function Home() {
           aria-labelledby="why-title"
         >
           <h2 id="why-title">
-            Why am I making{" "}
-            <br />
+            Why am I making <br />
             this?
           </h2>
           <div className="maker-note">

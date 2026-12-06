@@ -422,11 +422,32 @@ test(
         async () => {
           await visit("/");
           const connect = page.locator(".connect-detail");
+          await expect(
+            page.locator(".install-detail > p, .connect-detail > p"),
+          ).toHaveCount(0);
+          await expect(page.locator("#connect .setup-copy")).toContainText(
+            "Add the MCP URL to your AI client.",
+          );
+          await expect(page.locator(".harness-logos li")).toHaveCount(4);
+          const logoRows = await page
+            .locator(".harness-logos li")
+            .evaluateAll((els) =>
+              els.map((el) => el.getBoundingClientRect().y),
+            );
+          assert.ok(
+            logoRows.every((y) => y === logoRows[0]),
+            "Desktop client logos occupy one row",
+          );
           for (const client of CLIENTS) {
             const setup = clientSetup(client.id);
             await connect
               .getByRole("tab", { name: client.label, exact: true })
               .click();
+            await expect(
+              connect
+                .getByRole("tab", { name: client.label, exact: true })
+                .locator("img"),
+            ).toHaveAttribute("src", client.icon);
             await expect(connect.getByRole("tabpanel")).toHaveAttribute(
               "aria-labelledby",
               `connect-tab-${client.id}`,
@@ -439,6 +460,24 @@ test(
               setup.code,
             );
             if (client.id !== "other") {
+              const card = await connect
+                .locator(".client-setup > .code-card")
+                .boundingBox();
+              const skill = await connect
+                .locator(".client-skill")
+                .boundingBox();
+              const summary = await connect.locator("summary").boundingBox();
+              assert.ok(
+                Math.abs(skill.x - card.x - 1) < 1 &&
+                  Math.abs(skill.width - card.width + 2) < 1,
+                "Skill divider spans the whole terminal",
+              );
+              assert.ok(
+                Math.abs(
+                  card.y + card.height - summary.y - summary.height - 1,
+                ) < 1,
+                "No empty footer below the skill row",
+              );
               await connect.locator("summary").click();
               await connect
                 .getByRole("button", {
@@ -480,6 +519,17 @@ test(
                 ),
                 `${client.id} fits ${width}px`,
               );
+            }
+            if (width <= 600) {
+              const tabBar = await connect.getByRole("tablist").boundingBox();
+              for (const tab of await connect.getByRole("tab").all()) {
+                const bounds = await tab.boundingBox();
+                assert.ok(
+                  bounds.x >= tabBar.x - 1 &&
+                    bounds.x + bounds.width <= tabBar.x + tabBar.width + 1,
+                  "Every client icon fits in the mobile tab bar",
+                );
+              }
             }
             await connect.screenshot({
               path: `${website}test-results/clients-${width}.png`,

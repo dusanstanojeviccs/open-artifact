@@ -440,33 +440,7 @@ input:focus-visible,
 .code-card code {
   font: inherit;
 }
-.copy-status {
-  display: block;
-  min-height: 20px;
-  padding: 0 24px 9px;
-  color: #b9c9ae;
-  font: 11px var(--mono);
-}
-.setup-note {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 5px;
-  margin-top: 14px !important;
-  color: #a1a7b1;
-  font-size: 11px;
-  line-height: 1.8;
-}
-.setup-note a {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  color: #d0d5de;
-  text-decoration: underline;
-}
-.setup-note svg {
-  width: 11px;
-  height: 11px;
-}
+
 .railway-panel {
   min-height: 284px;
   display: flex;
@@ -735,10 +709,6 @@ input:focus-visible,
   .code-toolbar {
     padding-inline: 14px;
   }
-  .copy-status {
-    padding-left: 14px;
-    font-size: 11px;
-  }
 
   .source-section {
     padding-block: 45px 26px;
@@ -939,16 +909,6 @@ input:focus-visible,
   .code-toolbar button {
     font-size: 11px;
   }
-  .copy-status {
-    min-height: 15px;
-    padding-left: 12px;
-    font-size: 11px;
-  }
-  .setup-note {
-    font-size: 11px;
-    line-height: 1.8;
-    margin-top: 12px !important;
-  }
 
   .railway-panel {
     padding: 22px 18px;
@@ -1110,30 +1070,34 @@ input:focus-visible,
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.client-instructions {
+.client-context {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.client-skill {
   border-top: 1px solid #30333a;
-  padding: 18px 22px 0;
   font-size: 13px;
   line-height: 1.7;
   color: #b2b9c5;
 }
-.client-instructions p {
-  margin: 0 0 18px;
+.client-skill-body {
+  padding: 0 22px 22px;
 }
-.client-instructions code {
+.client-skill-body p {
+  margin: 0 0 16px;
+}
+.client-skill-body code {
   font-family: var(--mono);
   font-size: 0.9em;
   overflow-wrap: anywhere;
-}
-.client-skill {
-  border-top: 1px solid #30333a;
 }
 .client-skill summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-block: 14px;
+  padding: 18px 22px;
   color: #d6dae0;
   cursor: pointer;
   list-style: none;
@@ -1154,20 +1118,111 @@ input:focus-visible,
   transform: rotate(45deg);
 }
 .client-skill .code-card {
-  margin-block: 14px;
+  margin: 0;
 }
 .client-skill .code-card pre {
   font-size: 11px;
 }
-.client-guide {
-  padding-top: 14px;
-  border-top: 1px solid #30333a;
-}
 @media (max-width: 600px) {
   .client-setup .code-toolbar .install-tabs button {
-    padding-inline: 10px;
+    padding-inline: 5px;
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
   }
-  .client-instructions {
+  .client-setup .install-tabs {
+    flex: 1;
+    gap: 0;
+    overflow: visible;
+  }
+  .client-setup .code-tab-label {
+    display: none;
+  }
+  .client-setup > .code-card-tabs > .code-toolbar {
+    gap: 8px;
+    padding-right: 10px;
+  }
+  .client-skill summary,
+  .client-skill-body {
     padding-inline: 16px;
+  }
+}
+
+/* Copy feedback stays in the toolbar; the live region adds no empty footer. */
+.copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.code-toolbar .install-tabs img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.code-toolbar > button {
+  min-width: 64px;
+  justify-content: center;
+}
+.setup-copy p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #d7d9de;
+}
+.setup-copy p code {
+  font: 0.9em var(--mono);
+  overflow-wrap: anywhere;
+}
+.harness-logos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.harness-logos li {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  color: #d6d7da;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+}
+.harness-logos li + li {
+  border-left: 1px solid var(--line);
+}
+.harness-logos img {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+@media (max-width: 600px) {
+  .harness-logos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .harness-logos li {
+    padding: 26px 12px;
+    font-size: 15px;
+    gap: 10px;
+  }
+  .harness-logos li:nth-child(3) {
+    border-left: 0;
+  }
+  .harness-logos li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .harness-logos img {
+    width: 24px;
+    height: 24px;
   }
 }

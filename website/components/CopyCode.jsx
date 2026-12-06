@@ -29,6 +29,8 @@ export default function CopyCode({
               <button
                 key={tab.id}
                 role="tab"
+                aria-label={tab.label}
+                title={tab.label}
                 id={`${tabGroup}-tab-${tab.id}`}
                 aria-selected={activeTab === tab.id}
                 aria-controls={`${tabGroup}-panel`}
@@ -57,7 +59,10 @@ export default function CopyCode({
                     .focus();
                 }}
               >
-                {tab.label}
+                {tab.icon && (
+                  <img src={tab.icon} width="16" height="16" alt="" />
+                )}
+                <span className="code-tab-label">{tab.label}</span>
               </button>
             ))}
           </div>
@@ -72,8 +77,16 @@ export default function CopyCode({
         <button
           onClick={copy}
           aria-label={copyLabel || `Copy ${label.toLowerCase()} command`}
+          title={message || undefined}
         >
-          Copy <span aria-hidden="true">⧉</span>
+          {message === "Copied to clipboard."
+            ? "Copied"
+            : message
+              ? "Select code"
+              : "Copy"}{" "}
+          <span aria-hidden="true">
+            {message === "Copied to clipboard." ? "✓" : "⧉"}
+          </span>
         </button>
       </div>
       <div

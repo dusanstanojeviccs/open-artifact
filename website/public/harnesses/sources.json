@@ -1,0 +1,17 @@
+{
+  "cursor": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/cursor.svg",
+    "collection": "Lobe Icons (MIT)",
+    "modification": "currentColor set to #f2f2ef for the dark background."
+  },
+  "codex": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/codex.svg",
+    "collection": "Lobe Icons (MIT)",
+    "modification": "currentColor set to #f2f2ef for the dark background."
+  },
+  "opencode": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/opencode.svg",
+    "collection": "Lobe Icons (MIT)",
+    "modification": "currentColor set to #f2f2ef for the dark background."
+  }
+}
