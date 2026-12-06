@@ -22,7 +22,9 @@ Connect through MCP from Claude, Codex, Cursor, OpenCode, or another compatible 
 
 ## Running the server
 
-**Local install — Linux and macOS**
+**Local install**
+
+On Linux or macOS, run this in your terminal.
 
 ```sh
 curl -fsSL https://install.openartifact.sh/install.sh | bash
@@ -36,8 +38,7 @@ Invoke-WebRequest https://install.openartifact.sh/install.ps1 -OutFile $installe
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer
 ```
 
-
-Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It asks you to choose an admin username and password, saves them in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
+Both installers download a precompiled release with Node, React, Tailwind, and the supported UI packages. Choose an admin username and password when prompted. On Linux and macOS, the installer saves your settings in `~/.config/open-artifact/config.json`. On Windows, it uses `%LOCALAPPDATA%\Open Artifact\config.json`. Linux uses a systemd service. macOS and Windows start the server at sign-in. By default, the server accepts local connections only.
 
 **Docker**
 
