@@ -23,6 +23,10 @@ case "$(uname -s)" in
         [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE','Machine') -ne 'AMD64') {
         throw 'This installer requires 64-bit Windows on an x64 PC.'
     }
+    # Git Bash puts its own tar.exe first on PATH. Use Windows tar for drive-letter paths.
+    $systemDir = if ([Environment]::Is64BitProcess) { 'System32' } else { 'Sysnative' }
+    $tar = Join-Path $env:SystemRoot "$systemDir\tar.exe"
+    if (!(Test-Path -LiteralPath $tar)) { throw 'Windows tar.exe is required. Install Windows updates and try again.' }
     $base = Join-Path $env:LOCALAPPDATA 'Open Artifact'
     $config = Join-Path $base 'config.json'
     $current = Join-Path $base 'current.txt'
@@ -51,13 +55,13 @@ case "$(uname -s)" in
         if ($entry.Count -ne 1 -or (Get-FileHash $file -Algorithm SHA256).Hash -ne $entry[0].Groups[1].Value) {
             throw 'Release checksum mismatch.'
         }
-        $members = & tar.exe -tzf $file
+        $members = & $tar -tzf $file
         if ($LASTEXITCODE -ne 0 -or ($members | Where-Object { !$_.StartsWith("$name/") -or $_ -match '(^|/)\.\.(/|$)|[:\\]' })) {
             throw 'Invalid release archive.'
         }
-        $types = & tar.exe -tvzf $file
+        $types = & $tar -tvzf $file
         if ($LASTEXITCODE -ne 0 -or ($types | Where-Object { $_ -notmatch '^[-d]' })) { throw 'Unsupported archive member.' }
-        & tar.exe -xzf $file -C $temp
+        & $tar -xzf $file -C $temp
         if ($LASTEXITCODE -ne 0) { throw 'Extraction failed.' }
         $runtime = Join-Path $base ("versions\" + [Guid]::NewGuid().ToString())
         New-Item -ItemType Directory -Force (Split-Path $runtime) | Out-Null
