@@ -73,3 +73,9 @@ Never include API tokens, passwords, private artifact state, or `.env` files. Ke
 - Improve a component while preserving keyboard and screen-reader behavior.
 
 The project is MIT licensed. See the [license](https://github.com/dusanstanojeviccs/open-artifact/blob/main/LICENSE).
+
+## Release a new version
+
+Open [Release a new version](https://github.com/dusanstanojeviccs/open-artifact/actions/workflows/new-version.yml) in GitHub Actions. Select **Run workflow**, leave the branch on **main**, enter a new stable version such as `0.1.5`, and run it.
+
+The workflow updates the Rust package version and pushes the release commit and tag together. It then starts two runs at that tag. Follow **Native releases** for the GitHub Release and installer downloads, and **Docker Hub release** for the signed Linux amd64 and arm64 image. Publication is complete when both runs succeed. If a publisher fails, use **Re-run failed jobs** on that publisher’s run to retry the same version.

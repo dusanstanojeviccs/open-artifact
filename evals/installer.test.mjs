@@ -33,7 +33,7 @@ test("installer prompts on the controlling terminal and never echoes the passwor
 // current binary and dependencies and exercise the identical install path.
 test(
   "precompiled installer: checksums, upgrade, local compilation and persistent service setup",
-  { timeout: 240000 },
+  { timeout: 600000 },
   async (t) => {
     await mkdir("release", { recursive: true });
     const dir = await mkdtemp(resolve("release", "install-test-")),

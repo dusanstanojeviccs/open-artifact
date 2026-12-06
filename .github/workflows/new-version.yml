@@ -1,0 +1,59 @@
+name: Release a new version
+run-name: Release Open Artifact ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New stable version, e.g. 0.1.5'
+        required: true
+        type: string
+
+permissions: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Require main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Commit and tag the release
+        id: version
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          tag=$(python3 scripts/set-release-version.py "$VERSION_INPUT")
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Cargo.toml Cargo.lock
+          git commit -m "Release Open Artifact $tag"
+          git tag "$tag"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        workflow: [release.yml, publish.yml]
+    steps:
+      # GITHUB_TOKEN tag pushes do not trigger push workflows. Dispatch each
+      # publisher at the tag so builds and signing identities use that ref.
+      - name: Start publisher at the release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          WORKFLOW: ${{ matrix.workflow }}
+        run: |
+          gh workflow run "$WORKFLOW" --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+          echo "[$WORKFLOW runs for $TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW?query=branch%3A$TAG)" >> "$GITHUB_STEP_SUMMARY"
