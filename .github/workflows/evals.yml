@@ -34,13 +34,14 @@ jobs:
           browser=$(node -p "require('playwright-core').chromium.executablePath()")
           test -x "$browser"
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
-            sudo apparmor_parser -r - <<PROFILE
+            cat > "$RUNNER_TEMP/open-artifact-browser.profile" <<PROFILE
           abi <abi/4.0>,
           include <tunables/global>
           profile open-artifact-ci-browser "$browser" flags=(unconfined) {
             userns,
           }
           PROFILE
+            sudo apparmor_parser -r "$RUNNER_TEMP/open-artifact-browser.profile"
           fi
           echo "ARTIFACT_CHROMIUM=$browser" >> "$GITHUB_ENV"
       - run: cargo build --locked
