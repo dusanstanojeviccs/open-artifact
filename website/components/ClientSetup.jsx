@@ -17,8 +17,11 @@ export function ClientInstructions({
   const skill = skillCommand(client);
   return (
     <div className="client-setup">
-      {!compact && <p className="client-context">{setup.note}</p>}
+      {!compact && skill && client !== "cursor" && (
+        <p className="client-context">{setup.note}</p>
+      )}
       <CopyCode
+        instruction={!skill || client === "cursor" ? setup.note : undefined}
         code={setup.code}
         label={setup.label}
         copyLabel={`Copy ${setup.label}`}

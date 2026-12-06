@@ -61,8 +61,10 @@ jobs:
           name: native-${{ matrix.target }}
           path: release/*.tar.gz
           if-no-files-found: error
+  windows:
+    uses: ./.github/workflows/windows.yml
   publish:
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

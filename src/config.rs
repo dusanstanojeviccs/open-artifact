@@ -153,11 +153,11 @@ impl Config {
         };
         if config.username.trim().is_empty()
             || config.username.len() > 160
-            || config.password.len() < 12
+            || config.password.chars().count() < 6
             || (!config.api_token.is_empty() && config.api_token.len() < 32)
         {
             return Err(Error::bad(
-                "Username is required (<=160 bytes); password must be >=12 characters. Optional API token must be >=32 characters",
+                "Username is required (<=160 bytes); password must be >=6 characters. Optional API token must be >=32 characters",
             ));
         }
         if port == 0
@@ -199,7 +199,11 @@ impl Config {
         self.public_url.starts_with("https://")
     }
     pub fn node(&self) -> PathBuf {
-        let bundled = self.app_dir.join("bin/node");
+        let bundled = self.app_dir.join(if cfg!(windows) {
+            "bin/node.exe"
+        } else {
+            "bin/node"
+        });
         if bundled.is_file() {
             bundled
         } else {
@@ -253,6 +257,20 @@ mod tests {
         assert_eq!(c.host, "127.0.0.1");
         assert_eq!(c.data_dir, PathBuf::from("/tmp/artifact-data"));
     }
+    #[test]
+    fn passwords_accept_six_characters_without_composition_rules() {
+        let mut env = vars();
+        for (password, valid) in [
+            ("abcde", false),
+            ("abcdef", true),
+            ("ééé", false),
+            ("éééééé", true),
+        ] {
+            env.insert("ARTIFACT_PASSWORD".into(), password.into());
+            assert_eq!(Config::load(vec![], &env).is_ok(), valid);
+        }
+    }
+
     #[test]
     fn outside_and_invalid() {
         let mut env = vars();

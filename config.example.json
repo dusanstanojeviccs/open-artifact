@@ -1,6 +1,6 @@
 {
   "username": "admin",
-  "password": "REPLACE_WITH_A_PASSWORD_AT_LEAST_12_CHARACTERS",
+  "password": "choose-your-own-password",
   "public_url": "http://localhost:3000",
   "allow_outside_requests": false,
   "port": 3000,

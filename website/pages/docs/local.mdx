@@ -1,13 +1,19 @@
 import CopyCode from '../../components/CopyCode'
-import { INSTALL_COMMAND } from '../../lib/site'
+import { INSTALL_COMMAND, WINDOWS_COMMAND } from '../../lib/site'
 
 # Install locally
 
 This installs a released build and keeps the server running in the background. You do not need Rust, Node, or npm installed.
 
-Supported: Linux with systemd and glibc 2.28+, and macOS 13.5+, on x86_64 or arm64. Linux uses systemd’s user service and lingering to start at boot and keep running after logout. macOS uses a LaunchAgent, which starts at login and runs while you are logged in.
+Windows x64 has a native PowerShell installer. On Unix, supported systems are Linux with systemd and glibc 2.28+, and macOS 13.5+, on x86_64 or arm64. Linux uses systemd’s user service and lingering to start at boot and keep running after logout. macOS uses a LaunchAgent, which starts at login and runs while you are logged in.
 
-## Install
+## Windows
+
+Run these commands in PowerShell as your regular user. The installer verifies the release checksum and starts Open Artifact at `http://localhost:3000`. It keeps your data and configuration in `%LOCALAPPDATA%\Open Artifact` and starts the server at sign-in. Rerun the same commands to upgrade. From Git Bash on Windows, the shell installer opens the same PowerShell installer.
+
+<CopyCode code={WINDOWS_COMMAND} label="PowerShell" />
+
+## Linux and macOS
 
 Run as your regular user, without sudo:
 
@@ -48,7 +54,7 @@ Changing the login signs out browser sessions and connected AI clients. [Configu
 For an unattended install, provide `ARTIFACT_USERNAME` and `ARTIFACT_PASSWORD` to the **bash process**, not curl. For example, with those values already in your environment:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | env ARTIFACT_USERNAME="$ARTIFACT_USERNAME" ARTIFACT_PASSWORD="$ARTIFACT_PASSWORD" bash
+curl -fsSL https://install.openartifact.sh/install.sh | env ARTIFACT_USERNAME="$ARTIFACT_USERNAME" ARTIFACT_PASSWORD="$ARTIFACT_PASSWORD" bash
 ```
 
 An update keeps the existing login, even if installer environment variables contain new credentials.
@@ -73,7 +79,7 @@ Run the install command again to update. It preserves your config and artifact d
 To install a specific release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | OPEN_ARTIFACT_VERSION=v0.1.4 bash
+curl -fsSL https://install.openartifact.sh/install.sh | OPEN_ARTIFACT_VERSION=v0.1.4 bash
 ```
 
 To remove the background service:

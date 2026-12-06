@@ -42,7 +42,7 @@ async function credentials() {
     username ||=
       (await rl.question("Admin username [admin]: ")).trim() || "admin";
     if (!password) {
-      output.write("Admin password (at least 12 characters, hidden): ");
+      output.write("Admin password (at least 6 characters, hidden): ");
       hidden = true;
       password = await rl.question("");
       output.write("\nConfirm password: ");
@@ -68,10 +68,10 @@ function validateCredentials(username, password) {
   if (
     !username.trim() ||
     Buffer.byteLength(username) > 160 ||
-    Buffer.byteLength(password) < 12
+    Array.from(password).length < 6
   )
     throw Error(
-      "Choose a username (up to 160 bytes) and a password of at least 12 characters.",
+      "Choose a username (up to 160 bytes) and a password of at least 6 characters.",
     );
   return { username, password };
 }

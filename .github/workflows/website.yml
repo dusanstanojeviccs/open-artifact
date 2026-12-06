@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
+    paths: ['website/**', 'scripts/install.sh', 'scripts/install.ps1', '.github/workflows/website.yml']
   pull_request:
-    paths: ['website/**', 'scripts/install.sh', '.github/workflows/website.yml']
+    paths: ['website/**', 'scripts/install.sh', 'scripts/install.ps1', '.github/workflows/website.yml']
 permissions:
   contents: read
 jobs:
@@ -70,3 +70,31 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node website/scripts/cloudflare-domain.mjs
+
+      - name: Prepare installer site
+        run: |
+          mkdir -p installer-site
+          cp scripts/install.sh scripts/install.ps1 installer-site/
+          cp scripts/install.sh installer-site/index.html
+          printf '/*\n  Content-Type: text/plain; charset=utf-8\n  X-Content-Type-Options: nosniff\n  Cache-Control: no-cache\n' > installer-site/_headers
+      - name: Create installer Pages project
+        env:
+          PAGES_PROJECT: open-artifact-install
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node website/scripts/cloudflare-project.mjs
+      - uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          command: pages deploy installer-site --project-name=open-artifact-install --branch=main
+      - name: Connect installer hostname
+        env:
+          PAGES_PROJECT: open-artifact-install
+          PAGES_DOMAIN: install.openartifact.sh
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node website/scripts/cloudflare-domain.mjs
+          node website/scripts/install-dns.mjs

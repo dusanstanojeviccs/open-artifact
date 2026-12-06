@@ -404,3 +404,8 @@ html.dark .nextra-content li {
 .nextra-content > main {
   max-width: 820px;
 }
+
+.nextra-content .client-setup .code-card .terminal-instruction {
+  background: #141619;
+  color: #d0d5df;
+}

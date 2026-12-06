@@ -1,9 +1,18 @@
 #!/usr/bin/env bash
 # Installs a complete release and a persistent user service. No cargo/npm needed.
-# curl -fsSL https://openartifact.sh/install.sh | bash
+# curl -fsSL https://install.openartifact.sh/install.sh | bash
 set -euo pipefail
 umask 077
 fail() { printf 'open-artifact: %s\n' "$*" >&2; exit 1; }
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    script="$(mktemp --suffix=.ps1)"
+    trap 'rm -f "$script"' EXIT
+    curl -fsSL --proto '=https' --proto-redir '=https' https://install.openartifact.sh/install.ps1 -o "$script"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$script")"
+    exit $?
+    ;;
+esac
 [[ "$(id -u)" != 0 ]] || fail 'Run as your regular user, without sudo. Use Docker for a root-managed installation.'
 for cmd in curl tar uname mktemp; do command -v "$cmd" >/dev/null || fail "$cmd is required"; done
 case "$(uname -s)" in Linux) os=unknown-linux-musl;; Darwin) os=apple-darwin;; *) fail 'Supported systems: Linux and macOS';; esac

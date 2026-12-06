@@ -637,6 +637,21 @@ footer {
   animation: none;
   transition: none;
 }
+/* Keep the sheet distinct from the dimmed artifact behind it. */
+.dark .share-dialog[data-slot="dialog-content"] {
+  --card: #303033;
+  --muted: #404044;
+  --muted-foreground: #d1d1d5;
+  --foreground: #fafafa;
+  --border: #77777e;
+  --input: #85858b;
+}
+.share-invite-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.share-add .share-hint { margin: 8px 0 0; }
 .share-handle {
   display: none;
 }
@@ -707,8 +722,9 @@ footer {
 }
 .share-tabs [data-slot="tabs-trigger"][data-state="active"] {
   color: var(--foreground);
-  background: var(--card);
-  border-color: var(--border);
+  background: var(--foreground);
+  color: var(--card);
+  border-color: var(--foreground);
 }
 .share-scroll {
   overflow: auto;
@@ -727,7 +743,7 @@ footer {
   height: 46px;
   background: var(--muted);
   box-shadow: none;
-  border-color: transparent;
+  border-color: var(--input);
   font-size: 14px;
 }
 .share-add-controls {
@@ -880,12 +896,13 @@ footer {
   font-weight: 500;
   border-radius: 9px;
   gap: 10px;
-  background: var(--muted);
-  color: var(--foreground);
+  background: var(--foreground);
+  color: var(--card);
   box-shadow: none;
 }
 .share-primary[data-slot="button"]:hover {
-  background: var(--input);
+  background: var(--foreground);
+  filter: brightness(0.94);
 }
 .share-primary svg {
   width: 17px;
@@ -1089,6 +1106,11 @@ footer {
     height: 27px;
   }
   .share-header [data-slot="dialog-title"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     font-size: 15px;
   }
   .share-header button {

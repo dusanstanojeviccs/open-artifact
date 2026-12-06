@@ -1181,7 +1181,7 @@ input:focus-visible,
 }
 .harness-logos {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   list-style: none;
   padding: 0;
   margin: 0;
@@ -1225,4 +1225,11 @@ input:focus-visible,
     width: 24px;
     height: 24px;
   }
+}
+
+.terminal-instruction { margin: 0; padding: 18px 20px 0; color: #d0d5df; font: 13px/1.6 var(--mono); }
+.client-setup .install-tabs { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  .client-setup .code-tab-label { display: inline; }
+  .client-setup .code-toolbar .install-tabs button { flex: 0 0 auto; padding: 6px; }
 }

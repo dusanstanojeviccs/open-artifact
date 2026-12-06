@@ -4,8 +4,8 @@ const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const token = process.env.CLOUDFLARE_API_TOKEN;
 if (!account || !token)
   throw Error("Cloudflare deployment credentials are missing.");
-const domain = "openartifact.sh";
-const project = "open-artifact-website";
+const domain = process.env.PAGES_DOMAIN || "openartifact.sh";
+const project = process.env.PAGES_PROJECT || "open-artifact-website";
 const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/pages/projects/${project}/domains`;
 const headers = {
   Authorization: `Bearer ${token}`,

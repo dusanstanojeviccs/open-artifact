@@ -368,7 +368,7 @@ test(
           );
           assert.match(
             local,
-            /curl -fsSL https:\/\/raw\.githubusercontent\.com\/dusanstanojeviccs\/open-artifact\/main\/scripts\/install\.sh \| bash/,
+            /curl -fsSL https:\/\/install\.openartifact\.sh\/install\.sh \| bash/,
           );
           assert.match(local, /service status/);
           await expect(
@@ -427,7 +427,7 @@ test(
           await expect(page.locator("#connect .setup-copy")).toContainText(
             "Add the MCP URL to your AI client.",
           );
-          await expect(page.locator(".harness-logos li")).toHaveCount(4);
+          await expect(page.locator(".harness-logos li")).toHaveCount(CLIENTS.length - 1);
           const logoRows = await page
             .locator(".harness-logos li")
             .evaluateAll((els) =>
@@ -458,7 +458,7 @@ test(
               await page.evaluate(() => navigator.clipboard.readText()),
               setup.code,
             );
-            if (client.id !== "other") {
+            if (skillCommand(client.id)) {
               const card = await connect
                 .locator(".client-setup > .code-card")
                 .boundingBox();
@@ -495,7 +495,7 @@ test(
             .focus();
           await page.keyboard.press("ArrowRight");
           await expect(
-            connect.getByRole("tab", { name: "Claude", exact: true }),
+            connect.getByRole("tab", { name: "Claude Code", exact: true }),
           ).toBeFocused();
           await expect(
             page.getByRole("tab", { name: "Docker", exact: true }),
@@ -510,7 +510,7 @@ test(
               await connect
                 .getByRole("tab", { name: client.label, exact: true })
                 .click();
-              if (client.id !== "other")
+              if (skillCommand(client.id))
                 await connect.locator("summary").click();
               assert.ok(
                 await page.evaluate(

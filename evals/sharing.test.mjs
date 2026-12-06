@@ -490,7 +490,7 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         dialog.getByRole("combobox", { name: "General access", exact: true }),
       ).toHaveValue("private");
       await dialog
-        .getByRole("button", { name: "Copy private link", exact: true })
+        .getByRole("button", { name: "Copy my private link", exact: true })
         .click();
       assert.equal(
         await page.evaluate(() => navigator.clipboard.readText()),
@@ -601,7 +601,7 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         };
       });
       await dialog
-        .getByRole("button", { name: "Copy private link", exact: true })
+        .getByRole("button", { name: "Copy my private link", exact: true })
         .click();
       await expect(dialog.getByLabel("Select and copy this text")).toHaveValue(
         `${origin}/a/${id}`,
