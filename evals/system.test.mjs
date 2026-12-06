@@ -1534,6 +1534,31 @@ test(
             .status,
           401,
         );
+        // A preview proxy may omit Origin. Only the current session's proof
+        // authorizes logout in that case.
+        const login = await request("/api/login", {
+          auth: false,
+          body: { username: "Owner", password: env.ARTIFACT_PASSWORD },
+        });
+        const cookie = login.headers.get("set-cookie").split(";")[0];
+        const profile = await (
+          await request("/api/me", { auth: false, cookie })
+        ).json();
+        assert.equal(typeof profile.logout_csrf, "string");
+        const signedOut = await request("/api/logout", {
+          auth: false,
+          headers: { Cookie: cookie },
+          body: { logout_csrf: profile.logout_csrf },
+        });
+        assert.equal(signedOut.status, 200);
+        assert.match(
+          signedOut.headers.get("set-cookie"),
+          /oa_owner=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0/,
+        );
+        assert.equal(
+          (await request("/api/me", { auth: false, cookie })).status,
+          401,
+        );
         let response;
         for (let i = 0; i < 31; i++)
           response = await request("/api/login", {

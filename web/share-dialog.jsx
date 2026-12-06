@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Check,
   ChevronRight,
   Copy,
   Download,
@@ -40,6 +41,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { api, tool } from "./api";
+
+function CopyLabel({ copied, children }) {
+  return copied ? (
+    <>
+      <Check />
+      Copied
+    </>
+  ) : (
+    <>
+      <Copy />
+      {children}
+    </>
+  );
+}
 
 function ShareSelect({
   id,
@@ -177,7 +192,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
   async function copy(text, label) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(label);
+      setCopied({ target: label });
       setManualCopy("");
     } catch {
       setManualCopy(text);
@@ -284,9 +299,6 @@ export default function ShareDialog({ id, data, portal, onClose }) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  const invitationText = invitation
-    ? `${data.spec.title}\n${location.origin}${invitation.url}\nAccess code: ${invitation.code}`
-    : "";
   const titles = {
     home: "Share " + data.spec.title,
     invite: "Private link",
@@ -302,7 +314,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     people: "Manage access for each person.",
     public:
       "Anyone with this link can open the artifact and see its saved data.",
-    ready: "Send the link and passcode together.",
+    ready: "The passcode is included in this link.",
     export: "Download a copy to your device.",
     rename: "Choose a name for this artifact.",
   };
@@ -539,12 +551,11 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                 <Button
                   className="guided-primary"
                   disabled={disabled}
-                  onClick={() =>
-                    copy(location.origin + access.url, "Link copied")
-                  }
+                  onClick={() => copy(location.origin + access.url, "public")}
                 >
-                  <Copy />
-                  Copy public link
+                  <CopyLabel copied={copied?.target === "public"}>
+                    Copy public link
+                  </CopyLabel>
                 </Button>
               </>
             )}
@@ -590,26 +601,22 @@ export default function ShareDialog({ id, data, portal, onClose }) {
               <Input
                 id="invite-link"
                 readOnly
-                value={`${location.origin}${invitation.url}`}
+                value={location.origin + invitation.invitation_url}
                 onFocus={(e) => e.target.select()}
               />
-              <Label htmlFor="invite-code">Passcode</Label>
-              <Input
-                id="invite-code"
-                readOnly
-                value={invitation.code}
-                onFocus={(e) => e.target.select()}
-              />
-              <p>
-                Send the link and code yourself. Codes are only shown here once.
-              </p>
             </section>
             <Button
               className="guided-primary"
-              onClick={() => copy(invitationText, "Invitation copied")}
+              onClick={() =>
+                copy(
+                  location.origin + invitation.invitation_url,
+                  invitation.share_id,
+                )
+              }
             >
-              <Copy />
-              Copy invitation
+              <CopyLabel copied={copied?.target === invitation.share_id}>
+                Copy invitation
+              </CopyLabel>
             </Button>
           </>
         )}
@@ -664,22 +671,17 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                         className="share-person-menu"
                       >
                         <DropdownMenuItem
-                          onSelect={() => {
-                            const known = created.find(
-                              (c) => c.share_id === s.share_id,
-                            );
+                          onSelect={(event) => {
+                            event.preventDefault();
                             copy(
-                              known
-                                ? `${data.spec.title}\n${location.origin}${known.url}\nAccess code: ${known.code}`
-                                : `${location.origin}/s/${s.share_id}`,
-                              known ? "Invitation copied" : "Link copied",
+                              location.origin + s.invitation_url,
+                              s.share_id,
                             );
                           }}
                         >
-                          <Copy />
-                          {created.some((c) => c.share_id === s.share_id)
-                            ? "Copy invitation"
-                            : "Copy link"}
+                          <CopyLabel copied={copied?.target === s.share_id}>
+                            Copy invitation
+                          </CopyLabel>
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() =>
@@ -835,12 +837,11 @@ export default function ShareDialog({ id, data, portal, onClose }) {
             />
           </Label>
         )}
-        <p className="guided-feedback" role="status">
-          {copied ||
-            (screen === "ready" && invitation
-              ? "Invitation for " + invitation.name
-              : "")}
-        </p>
+        {copied?.target === "Owner link copied" && (
+          <p className="guided-feedback" role="status">
+            Owner link copied
+          </p>
+        )}
       </div>
     </>
   );

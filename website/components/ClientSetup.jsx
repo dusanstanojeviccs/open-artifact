@@ -1,6 +1,6 @@
+import ToolPicker from "./ToolPicker";
 import CopyCode from "./CopyCode";
 import {
-  CLIENTS,
   clientSetup,
   skillCommand,
   SKILL_DIRECTORIES,
@@ -9,8 +9,7 @@ import {
 export function ClientInstructions({
   client,
   origin,
-  tabs,
-  onTabChange,
+  onClientChange,
   compact = false,
 }) {
   const setup = clientSetup(client, origin);
@@ -25,11 +24,7 @@ export function ClientInstructions({
         code={setup.code}
         label={setup.label}
         copyLabel={`Copy ${setup.label}`}
-        tabs={tabs ? CLIENTS : undefined}
-        activeTab={client}
-        onTabChange={onTabChange}
-        tabGroup="connect"
-        tabsLabel="AI client"
+        toolbarControl={onClientChange && <ToolPicker value={client} onChange={onClientChange} />}
       >
         {skill && (
           <details key={client} className="client-skill">
@@ -61,8 +56,7 @@ export default function ClientSetup({ origin, client, onClientChange }) {
     <ClientInstructions
       client={client}
       origin={origin}
-      tabs
-      onTabChange={onClientChange}
+      onClientChange={onClientChange}
       compact
     />
   );

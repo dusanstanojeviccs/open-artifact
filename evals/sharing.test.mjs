@@ -152,6 +152,16 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       });
       [share] = result.shares;
       assert.notEqual(share.code, result.shares[1].code);
+      const invitationCode = (s) =>
+        new URLSearchParams(
+          new URL(s.invitation_url, origin).hash.slice(1),
+        ).get("code");
+      const stored = (await ok(`/api/artifacts/${id}/shares`)).shares;
+      assert.equal(
+        stored.find((s) => s.share_id === share.share_id).invitation_url,
+        share.invitation_url,
+      );
+      assert.notEqual(result.shares[1].invitation_url, share.invitation_url);
       guestCookie = await redeem(share);
       assert.equal(
         (
@@ -181,6 +191,17 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         body: {},
       });
       assert.notEqual(rotated.code, share.code);
+      assert.notEqual(rotated.invitation_url, share.invitation_url);
+      assert.equal(
+        (
+          await req(`/api/shares/${share.share_id}/redeem`, {
+            method: "POST",
+            owner: false,
+            body: { code: invitationCode(share) },
+          })
+        ).status,
+        401,
+      );
       assert.equal(
         (
           await req(`/api/artifacts/${id}`, {
@@ -568,14 +589,26 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await dialog
         .getByRole("button", { name: "Copy invitation", exact: true })
         .click();
-      assert.match(
-        await page.evaluate(() => navigator.clipboard.readText()),
-        /Access code: [a-f0-9]{64}/,
+      await expect(
+        dialog.getByRole("button", { name: "Copied", exact: true }),
+      ).toBeVisible();
+      const inviteUrl = await page.evaluate(() =>
+        navigator.clipboard.readText(),
       );
+      assert.match(inviteUrl, /\/s\/[a-f0-9-]+#code=[a-f0-9]{64}$/);
+      const fresh = await browser.newContext();
+      const guest = await fresh.newPage();
+      await guest.goto(inviteUrl);
+      await expect(guest.locator(".viewer iframe")).toBeVisible();
+      assert.equal(new URL(guest.url()).hash, "");
+      await fresh.close();
+      await expect(
+        dialog.getByRole("button", { name: "Copy invitation", exact: true }),
+      ).toBeVisible();
       await dialog.getByLabel("Recipient", { exact: true }).click();
       await page.getByRole("option", { name: "Maya", exact: true }).click();
-      await expect(dialog.getByRole("status")).toHaveText(
-        "Invitation for Maya",
+      await expect(dialog.getByLabel("Link", { exact: true })).not.toHaveValue(
+        inviteUrl,
       );
       await dialog.getByRole("button", { name: "Done", exact: true }).click();
       await dialog.getByLabel("Permission for Alex", { exact: true }).click();
@@ -588,6 +621,16 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await dialog
         .getByRole("button", { name: "Access options for Alex" })
         .click();
+      await page
+        .getByRole("menuitem", { name: "Copy invitation", exact: true })
+        .click();
+      await expect(
+        page.getByRole("menuitem", { name: "Copied", exact: true }),
+      ).toBeVisible();
+      assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        inviteUrl,
+      );
       await page
         .getByRole("menuitem", { name: "New access code", exact: true })
         .click();
@@ -723,6 +766,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await dialog
         .getByRole("button", { name: "Copy public link", exact: true })
         .click();
+      await expect(
+        dialog.getByRole("button", { name: "Copied", exact: true }),
+      ).toBeVisible();
       const publicUrl = await page.evaluate(() =>
         navigator.clipboard.readText(),
       );

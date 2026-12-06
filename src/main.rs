@@ -205,18 +205,20 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
             }
             return response;
         }
-        // The sharing handler can validate a session-bound token when Origin is absent.
-        let sharing_update = req.method() == http::Method::PATCH
-            && req
-                .extensions()
-                .get::<axum::extract::MatchedPath>()
-                .is_some_and(|path| path.as_str() == "/api/artifacts/{id}/sharing");
+        // These handlers verify a session-bound proof if a preview proxy omits Origin.
+        let route = req
+            .extensions()
+            .get::<axum::extract::MatchedPath>()
+            .map(|p| p.as_str());
+        let verifies_csrf = (req.method() == http::Method::PATCH
+            && route == Some("/api/artifacts/{id}/sharing"))
+            || (req.method() == http::Method::POST && route == Some("/api/logout"));
         if req.method() != axum::http::Method::GET
             && req.method() != axum::http::Method::HEAD
             && headers.get("cookie").is_some()
             && headers.get("authorization").is_none()
             && headers.get("origin").and_then(|v| v.to_str().ok()) != Some(&app.config.public_url)
-            && !sharing_update
+            && !verifies_csrf
         {
             return Error(
                 StatusCode::FORBIDDEN,
@@ -255,11 +257,30 @@ async fn login(State(app): State<App>, Json(data): Json<Value>) -> Result<Respon
     )
     .await
 }
-async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
+#[derive(serde::Deserialize)]
+struct Logout {
+    logout_csrf: Option<String>,
+}
+async fn logout(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Option<Json<Logout>>,
+) -> Result<Response> {
     if let Some(token) = auth::cookie(&headers, "oa_owner") {
+        if !headers.contains_key("origin")
+            && !body
+                .and_then(|b| b.0.logout_csrf)
+                .is_some_and(|proof| auth::equal(&proof, &auth::logout_csrf(&token)))
+        {
+            return Err(Error(
+                StatusCode::FORBIDDEN,
+                "Refresh the page and try signing out again.".into(),
+                None,
+            ));
+        }
         app.blocking(move |s| {
             s.catalog()?.execute(
-                "DELETE FROM sessions WHERE token_hash=?1",
+                "DELETE FROM sessions WHERE token_hash=?1 AND share_id IS NULL",
                 [store::hash(&token)],
             )?;
             Ok(())
@@ -269,16 +290,18 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<Response> 
     Ok((
         [(
             "set-cookie",
-            "oa_owner=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+            auth::session_cookie(&app, "oa_owner", "/", "", 0),
         )],
         Json(json!({"ok":true})),
     )
         .into_response())
 }
 async fn me(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
-    Ok(Json(serde_json::to_value(
-        auth::owner(&app, &headers).await?,
-    )?))
+    let mut profile = serde_json::to_value(auth::owner(&app, &headers).await?)?;
+    if let Some(token) = auth::cookie(&headers, "oa_owner") {
+        profile["logout_csrf"] = json!(auth::logout_csrf(&token));
+    }
+    Ok(Json(profile))
 }
 async fn list(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
@@ -552,6 +575,7 @@ async fn frame() -> Response {
 async fn static_file(State(app): State<App>, Path(name): Path<String>) -> Result<Response> {
     let mime = match name.as_str() {
         "shell.js" => "text/javascript; charset=utf-8",
+        "openartifact.svg" | "icon.svg" => "image/svg+xml",
         "shell.css" => "text/css; charset=utf-8",
         _ => return Err(Error::missing()),
     };

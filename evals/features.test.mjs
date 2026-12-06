@@ -605,7 +605,7 @@ test(
       },
     );
     await t.test(
-      "presentation controls, query routing, notes, fullscreen and history work",
+      "presentation controls, query routing, notes and history work",
       async () => {
         await page.goto(`${origin}/a/${deck.artifact_id}?keep=yes`);
         const frame = page.frameLocator("iframe");
@@ -661,26 +661,14 @@ test(
         await expect(
           frame.getByRole("heading", { name: "Next steps", exact: true }),
         ).toBeVisible();
-        await page
-          .getByRole("button", { name: "Fullscreen", exact: true })
-          .click();
         await expect(
-          page.getByRole("button", { name: "Exit fullscreen", exact: true }),
-        ).toBeVisible();
-        assert.equal(
-          await page.evaluate(() =>
-            document.fullscreenElement?.classList.contains("viewer"),
-          ),
-          true,
-        );
+          page.getByRole("button", { name: /fullscreen/i }),
+        ).toHaveCount(0);
         await page.getByRole("button", { name: /^Artifact menu:/ }).click();
         await expect(
           page.getByRole("menuitem", { name: "Version history" }),
         ).toBeVisible();
         await page.keyboard.press("Escape");
-        await page
-          .getByRole("button", { name: "Exit fullscreen", exact: true })
-          .click();
         await page.goBack();
         await expect(
           frame.getByRole("heading", { name: "Project review", exact: true }),
@@ -739,8 +727,8 @@ test(
         await guest.getByRole("button", { name: "Open artifact →" }).click();
         await expect(guest.locator(".identity")).toContainText("Casey");
         await expect(
-          guest.getByRole("button", { name: "Fullscreen", exact: true }),
-        ).toBeVisible();
+          guest.getByRole("button", { name: /fullscreen/i }),
+        ).toHaveCount(0);
         await guest
           .frameLocator("iframe")
           .getByRole("button", { name: "Next slide", exact: true })

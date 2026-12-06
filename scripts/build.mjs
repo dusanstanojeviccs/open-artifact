@@ -39,7 +39,7 @@ await writeFile(
   tailwind.build(scanner.scanFiles(sources)) + "\n" + shell,
 );
 await Promise.all(
-  ["index.html", "frame.html", "frame.js"].map((name) =>
+  ["index.html", "frame.html", "frame.js", "openartifact.svg", "icon.svg"].map((name) =>
     copyFile(`web/${name}`, `dist/${name}`),
   ),
 );

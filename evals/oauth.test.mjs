@@ -295,6 +295,9 @@ test(
         });
         assert.equal(result.isError, false);
         await page.goto(origin + "/connections");
+        await expect(page.getByLabel("MCP server URL")).toHaveValue(origin + "/mcp");
+        await expect(page.getByRole("link", { name: "Setup instructions by client" }))
+          .toHaveAttribute("href", "https://openartifact.sh/docs/connect/");
         await expect(page.getByText("Test AI", { exact: true })).toBeVisible();
         await page.close();
       },

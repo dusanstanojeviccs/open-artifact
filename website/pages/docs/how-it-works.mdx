@@ -2,13 +2,10 @@
 
 Open Artifact is a Rust server. AI clients call its MCP tools to create apps. People open those apps in a browser and use actions to save changes.
 
-```text
-Your AI client ── MCP ──> Rust server ──> artifact files + SQLite
-                              │
-Your browser <── app + state ──┘
-     │
-     └── action(name, input) ──> validate, run, save, return state
-```
+<figure className="docs-diagram">
+  <img src="/diagrams/architecture.svg" alt="AI clients send MCP requests to the Rust server. The server sends the app and state to the browser, validates actions from the browser, and reads and writes artifact files and SQLite databases." />
+  <figcaption><a href="/diagrams/architecture.drawio" download>Download architecture diagram (.drawio)</a></figcaption>
+</figure>
 
 ## The MCP tools
 
@@ -79,7 +76,7 @@ This example needs an initial `count` and a registered `increment` action, shown
 
 ## Built-in presentations
 
-`create_artifact` with `kind: "presentation"` accepts a title and structured slides. Slides have text, bullets, columns, notes, or an uploaded image. The server compiles a fixed presentation UI with navigation, query routing, keyboard controls, overview, and fullscreen. Agents cannot replace its source or controls; they update the slides. Notes are visible to everyone with access.
+`create_artifact` with `kind: "presentation"` accepts a title and structured slides. Slides have text, bullets, columns, notes, or an uploaded image. The server compiles a fixed presentation UI with navigation, query routing, keyboard controls and overview. Agents cannot replace its source or controls; they update the slides. Notes are visible to everyone with access.
 
 The general `app` type remains a custom React app with editable components and backend actions. [Presentation authoring example](/docs/presentations/).
 
@@ -113,14 +110,10 @@ When a state shape changes, the agent needs an explicit migration action. Viewer
 
 ## Storage and access
 
-```text
-/data/
-  catalog.sqlite
-  artifacts/
-    UUID/
-      artifact.sqlite
-      assets/ASSET_UUID
-```
+<figure className="docs-diagram">
+  <img src="/diagrams/storage.svg" alt="The data directory contains catalog.sqlite, invitation.key, and an artifacts folder. Each artifact has its own UUID folder containing artifact.sqlite and uploaded files under assets/ASSET_UUID." />
+  <figcaption><a href="/diagrams/storage.drawio" download>Download storage diagram (.drawio)</a></figcaption>
+</figure>
 
 The catalog stores the artifact index, shares, and hashed sessions. Each artifact has separate state and asset storage. The server is the only storage authority.
 

@@ -8,6 +8,7 @@ export default function CopyCode({
   tabGroup = "install",
   tabsLabel = "Installation method",
   copyLabel,
+  toolbarControl,
   instruction,
   children,
 }) {
@@ -24,7 +25,7 @@ export default function CopyCode({
   return (
     <div className={`code-card${tabs ? " code-card-tabs" : ""}`}>
       <div className="code-toolbar">
-        {tabs ? (
+        {toolbarControl || (tabs ? (
           <div className="install-tabs" role="tablist" aria-label={tabsLabel}>
             {tabs.map((tab, index) => (
               <button
@@ -74,7 +75,7 @@ export default function CopyCode({
             </span>
             {label}
           </span>
-        )}
+        ))}
         <button
           onClick={copy}
           aria-label={copyLabel || `Copy ${label.toLowerCase()} command`}

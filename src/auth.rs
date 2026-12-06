@@ -71,6 +71,13 @@ pub async fn actor(app: &App, headers: &HeaderMap, id: &str) -> Result<Actor> {
     }
     owner(app, headers).await
 }
+pub fn logout_csrf(token: &str) -> String {
+    hash(&format!("owner-logout:{token}"))
+}
+pub fn session_cookie(app: &App, name: &str, path: &str, token: &str, max_age: u32) -> String {
+    let secure = if app.config.secure() { "; Secure" } else { "" };
+    format!("{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age={max_age}{secure}")
+}
 pub fn session_response(
     app: &App,
     name: &str,
@@ -78,9 +85,7 @@ pub fn session_response(
     token: &str,
     data: serde_json::Value,
 ) -> Response {
-    let secure = if app.config.secure() { "; Secure" } else { "" };
-    let cookie =
-        format!("{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age=604800{secure}");
+    let cookie = session_cookie(app, name, path, token, 604800);
     ([("set-cookie", cookie)], Json(data)).into_response()
 }
 pub fn throttle(app: &App) -> Result<()> {

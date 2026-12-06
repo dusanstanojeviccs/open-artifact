@@ -146,21 +146,46 @@ test(
             await page
               .locator(".model-logos:not([aria-hidden]) li")
               .allTextContents(),
-            ["Claude", "ChatGPT", "DeepSeek", "Kimi", "Qwen", "Gemini"],
+            ["ChatGPT", "DeepSeek", "Kimi", "Qwen", "Grok", "Claude", "Gemini"],
           );
           await expect(
-            page.locator(".setup-section, #start, #connect"),
+            page.getByRole("heading", { name: "Running the server" }),
           ).toHaveCount(0);
-          const tiles = page.locator(".harness-logos li");
-          assert.deepEqual(await tiles.allTextContents(), [
-            "Claude Code", "Antigravity", "ChatGPT", "Cursor", "Codex", "OpenCode",
-          ]);
-          await expect(tiles.nth(1).locator("img")).toHaveAttribute("src", "/harnesses/antigravity.svg");
+          await expect(page.getByRole("heading", { name: "Host the server" })).toBeVisible();
+          await expect(page.getByRole("heading", { name: "Connect an AI client" })).toBeVisible();
+          await expect(page.locator(".harness-logos + #start")).toBeAttached();
+          await expect(page.getByRole("region", { name: "Open source", exact: true })).toContainText("free forever");
+          await expect(page.locator("#open-source + #why")).toBeAttached();
+          await expect(page.getByRole("combobox")).toHaveCount(1);
+          const picker = page.locator("#connect .code-toolbar").getByRole("combobox");
+          await expect(picker).toHaveText("Codex");
+          for (const width of [390, 1280]) {
+            await page.setViewportSize({ width, height: 800 });
+            await picker.click();
+            const list = page.getByRole("listbox");
+            assert.deepEqual(await list.getByRole("option").allTextContents(), [
+              "Codex", "OpenCode", "Antigravity", "ChatGPT web", "Claude Code", "Claude web", "Cursor", "Other",
+            ]);
+            await expect(list).toBeInViewport({ ratio: 0.99 });
+            await page.screenshot({path: `${website}test-results/tool-picker-${width}.png`});
+            await page.keyboard.press("Escape");
+            await expect(picker).toBeFocused();
+          }
+          await picker.press("Enter");
+          await expect(page.getByRole("option", {name: "Codex", exact: true})).toBeFocused();
+          await page.keyboard.press("ArrowDown");
+          await expect(page.getByRole("option", {name: "OpenCode", exact: true})).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(page.locator("#connect pre").first()).toContainText("opencode mcp");
+          await page.locator("#connect").getByRole("combobox").click();
+          await page.getByRole("option", {name: "Antigravity"}).click();
+          await expect(picker).toHaveText("Antigravity");
+          await expect(page.locator("#connect pre").first()).toContainText("serverUrl");
           await expect(
             page.locator(".details-section, .capture-note, .client-caption"),
           ).toHaveCount(0);
           await expect(page.locator(".why-section")).toContainText(
-            "I like artifacts in Claude Code",
+            "I really missed artifacts after switching to ChatGPT and open-weight models.",
           );
           await expect(page.locator(".why-section")).toContainText(
             "other models and clients",
@@ -259,7 +284,7 @@ test(
             samples[2].id,
           );
           const linkedImages = await page
-            .locator(".brand img, .model-logos img, .harness-logos img")
+            .locator(".brand img, .model-logos img, .harness-logos img, .tool-trigger img")
             .evaluateAll((xs) =>
               xs.map((x) => ({
                 loaded: x.complete && x.naturalWidth > 0,

@@ -10,6 +10,7 @@
     "capture:artifacts": "node scripts/capture-artifacts.mjs"
   },
   "dependencies": {
+    "@radix-ui/react-select": "2.4.2",
     "next": "^14.0.4",
     "next-sitemap": "^4.2.3",
     "nextra": "^2.13.4",
@@ -22,7 +23,7 @@
     "postcss": "8.5.34"
   },
   "devDependencies": {
-    "@playwright/test": "1.58.2",
-    "@axe-core/playwright": "4.14.1"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.58.2"
   }
 }

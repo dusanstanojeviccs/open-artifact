@@ -333,6 +333,38 @@ input:focus-visible,
   color: #a7abb3;
   padding-bottom: 2px;
 }
+.setup-section {
+  position: relative;
+  border-top: 1px solid var(--line);
+}
+.setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 56px;
+  padding-top: 38px;
+  padding-bottom: 40px;
+  border-top: 1px solid var(--line);
+}
+.setup-copy {
+  padding-top: 3px;
+}
+.step-index {
+  color: #989da7;
+  display: block;
+  font-size: 11px;
+  margin-bottom: 19px;
+}
+.setup-copy h3 {
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.8px;
+}
+.setup-copy p {
+  margin-top: 13px;
+  color: #a5aab3;
+  font-size: 13px;
+  line-height: 1.8;
+}
 .text-link {
   display: inline-flex;
   align-items: center;
@@ -343,6 +375,15 @@ input:focus-visible,
 .text-link:hover {
   color: #fff !important;
   text-decoration: underline;
+}
+.setup-copy > .text-link {
+  display: flex;
+  width: fit-content;
+  margin-top: 22px;
+}
+.install-detail,
+.connect-detail {
+  min-width: 0;
 }
 .code-card {
   border: 1px solid #383b42;
@@ -439,6 +480,10 @@ input:focus-visible,
 }
 .railway-panel .button {
   font-size: 12px;
+}
+.connection-row {
+  padding-top: 40px;
+  padding-bottom: 46px;
 }
 
 .source-section {
@@ -562,6 +607,9 @@ input:focus-visible,
   .stack-glyph {
     font-size: 15px;
   }
+  .setup-row {
+    gap: 32px;
+  }
 }
 @media (max-width: 900px) {
   .nav-wrap,
@@ -631,6 +679,17 @@ input:focus-visible,
   }
   .section-heading > p {
     font-size: 11px;
+  }
+  .setup-row {
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+    gap: 24px;
+    padding-block: 32px;
+  }
+  .setup-copy h3 {
+    font-size: 24px;
+  }
+  .setup-copy p {
+    font-size: 12px;
   }
   .wide-break {
     display: none;
@@ -797,6 +856,35 @@ input:focus-visible,
     font-size: 12px;
     line-height: 1.8;
   }
+  .setup-row {
+    grid-template-columns: 1fr;
+    padding-top: 27px;
+    padding-bottom: 30px;
+    gap: 26px;
+  }
+  .setup-copy {
+    position: relative;
+    padding-left: 28px;
+  }
+  .step-index {
+    position: absolute;
+    left: 0;
+    top: 10px;
+    font-size: 11px;
+    margin: 0;
+  }
+  .setup-copy h3 {
+    font-size: 25px;
+  }
+  .setup-copy p {
+    font-size: 13px;
+    line-height: 1.7;
+    margin-top: 12px;
+  }
+  .setup-copy > .text-link {
+    margin-top: 18px;
+    font-size: 11px;
+  }
   .code-card pre {
     font-size: 11px;
     line-height: 2;
@@ -899,6 +987,11 @@ input:focus-visible,
 }
 
 /* The install choices belong to the terminal they control. */
+.install-detail .code-toolbar {
+  padding: 0 16px 0 8px;
+  min-height: 51px;
+  gap: 12px;
+}
 .install-tabs {
   display: flex;
   align-self: stretch;
@@ -924,9 +1017,24 @@ input:focus-visible,
   background: #1c1e22;
 }
 @media (max-width: 700px) {
+  .setup-copy {
+    padding-left: 0;
+  }
+  .setup-copy .step-index {
+    position: static;
+    margin-bottom: 12px;
+  }
   .code-toolbar .install-tabs button {
     padding: 0 12px;
   }
+  .install-detail .code-toolbar {
+    padding-right: 10px;
+  }
+}
+
+.install-detail .code-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .client-setup > .code-card-tabs > .code-toolbar {
@@ -1050,6 +1158,15 @@ input:focus-visible,
   min-width: 64px;
   justify-content: center;
 }
+.setup-copy p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: #d7d9de;
+}
+.setup-copy p code {
+  font: 0.9em var(--mono);
+  overflow-wrap: anywhere;
+}
 .harness-logos {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1098,6 +1215,52 @@ input:focus-visible,
   }
 }
 
+.code-toolbar:has(> .tool-trigger) {
+  padding: 0 12px 0 0;
+}
+.code-toolbar .tool-trigger {
+  align-self: stretch;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid var(--accent);
+  border-radius: 0;
+  color: var(--paper);
+  font: 500 14px/1.3 "Instrument Sans", sans-serif;
+}
+.code-toolbar .tool-trigger:hover,
+.code-toolbar .tool-trigger[data-state="open"] {
+  border-bottom-color: var(--accent);
+  background: #1c1e22;
+}
+.code-toolbar .tool-trigger:focus-visible { outline-offset: -4px; }
+.tool-trigger svg { color: #b7bac2; }
+.tool-menu {
+  z-index: 100;
+  min-width: max(208px, var(--radix-select-trigger-width));
+  max-height: min(390px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  padding: 5px;
+  border: 1px solid #45484e;
+  border-radius: 10px;
+  background: #191b1f;
+  box-shadow: 0 12px 32px #0007;
+  color: #f2f2ef;
+  font: 500 15px/1.3 "Instrument Sans", sans-serif;
+}
+.tool-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  min-height: 40px;
+  border-radius: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+.tool-option[data-highlighted] { background: #303339; outline: none; }
+.tool-option img, .tool-trigger img { flex: none; object-fit: contain; }
+.tool-check { margin-left: auto; color: #ff8491; }
 .terminal-instruction { margin: 0; padding: 18px 20px 0; color: #d0d5df; font: 13px/1.6 var(--mono); }
 .client-setup .install-tabs { flex-wrap: wrap; }
 @media (max-width: 600px) {

@@ -1,11 +1,12 @@
 import { useState } from "react";
 
 const models = [
-  ["claude", "Claude"],
   ["chatgpt", "ChatGPT"],
   ["deepseek", "DeepSeek"],
   ["kimi", "Kimi"],
   ["qwen", "Qwen"],
+  ["grok", "Grok"],
+  ["claude", "Claude"],
   ["gemini", "Gemini"],
 ];
 

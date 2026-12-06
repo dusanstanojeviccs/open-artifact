@@ -3,10 +3,12 @@ use crate::{
     sandbox,
 };
 use base64::Engine;
+use hmac::{Hmac, Mac};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::io::Write;
 use std::{
     collections::BTreeMap,
     fs,
@@ -36,6 +38,7 @@ pub fn uuid(s: &str) -> Result<String> {
 #[derive(Clone)]
 pub struct Store {
     _temporary: Option<std::sync::Arc<tempfile::TempDir>>,
+    invitation_key: Hmac<Sha256>,
     pub root: PathBuf,
     pub max_artifact_bytes: u64,
     pub max_asset_bytes: usize,
@@ -219,11 +222,33 @@ fn connect(path: PathBuf) -> Result<Connection> {
     c.pragma_update(None, "foreign_keys", "ON")?;
     Ok(c)
 }
+// Keep the signing key outside the catalog so a copy of the shares table cannot
+// be used to mint invitations. Publish the complete key atomically on first boot.
+fn invitation_key(root: &std::path::Path) -> Result<Hmac<Sha256>> {
+    let path = root.join("invitation.key");
+    if !path.try_exists()? {
+        let mut file = tempfile::NamedTempFile::new_in(root)?;
+        file.write_all(token().as_bytes())?;
+        file.as_file().sync_all()?;
+        if let Err(e) = file.persist_noclobber(&path)
+            && e.error.kind() != std::io::ErrorKind::AlreadyExists
+        {
+            return Err(e.error.into());
+        }
+    }
+    let bytes = fs::read(path)?;
+    if bytes.len() != 64 {
+        return Err(Error::internal("Invalid invitation signing key"));
+    }
+    Hmac::new_from_slice(&bytes).map_err(Error::internal)
+}
+
 impl Store {
     pub fn new(root: PathBuf) -> Result<Self> {
         fs::create_dir_all(root.join("artifacts"))?;
         let store = Self {
             _temporary: None,
+            invitation_key: invitation_key(&root)?,
             root,
             max_artifact_bytes: 256 * 1024 * 1024,
             max_asset_bytes: 16 * 1024 * 1024,
@@ -778,6 +803,20 @@ impl Store {
         tx.commit()?;
         Ok(response)
     }
+    fn invitation_code(&self, share_id: &str, code_hash: &str) -> String {
+        let mut mac = self.invitation_key.clone();
+        mac.update(share_id.as_bytes());
+        mac.update(code_hash.as_bytes());
+        format!("{:x}", mac.finalize().into_bytes())
+    }
+
+    fn invitation_url(&self, share_id: &str, code_hash: &str) -> String {
+        format!(
+            "/s/{share_id}#code={}",
+            self.invitation_code(share_id, code_hash)
+        )
+    }
+
     pub fn create_share(&self, id: &str, name: &str, can_edit: bool) -> Result<Value> {
         let mut result = self.create_shares(id, &[name.to_owned()], can_edit)?;
         Ok(result["shares"][0].take())
@@ -800,7 +839,7 @@ impl Store {
             let share_id = Uuid::new_v4().to_string();
             let code = token();
             tx.execute("INSERT INTO shares(id,artifact_id,name,code_hash,can_edit,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![share_id,id,name,hash(&code),can_edit,now()])?;
-            shares.push(json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}")}));
+            shares.push(json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}"),"invitation_url":self.invitation_url(&share_id, &hash(&code))}));
         }
         tx.commit()?;
         Ok(json!({"shares":shares}))
@@ -835,7 +874,7 @@ impl Store {
         tx.execute("DELETE FROM sessions WHERE share_id=?1", [&share_id])?;
         tx.commit()?;
         Ok(
-            json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}")}),
+            json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}"),"invitation_url":self.invitation_url(&share_id, &hash(&code))}),
         )
     }
     pub fn revoke_all_shares(&self, id: &str) -> Result<Value> {
@@ -952,8 +991,17 @@ impl Store {
     pub fn shares(&self, id: &str) -> Result<Value> {
         self.artifact(id)?;
         let c = self.catalog()?;
-        let mut s = c.prepare("SELECT id,name,can_edit,revoked FROM shares WHERE artifact_id=?1 ORDER BY created_at DESC")?;
-        let shares = s.query_map([id], |r| Ok(json!({"share_id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":r.get::<_,bool>(3)?})))?.collect::<std::result::Result<Vec<_>,_>>()?;
+        let mut s = c.prepare("SELECT id,name,can_edit,revoked,code_hash FROM shares WHERE artifact_id=?1 ORDER BY created_at DESC")?;
+        let shares = s.query_map([id], |r| {
+            let share_id: String = r.get(0)?;
+            let revoked: bool = r.get(3)?;
+            let mut share = json!({"share_id":share_id,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":revoked});
+            if !revoked {
+                let code_hash: String = r.get(4)?;
+                share["invitation_url"] = json!(self.invitation_url(&share_id, &code_hash));
+            }
+            Ok(share)
+        })?.collect::<std::result::Result<Vec<_>,_>>()?;
         Ok(json!({"shares":shares,"general_access":self.general_access(id)?}))
     }
     pub fn revoke(&self, share_id: &str) -> Result<Value> {
@@ -979,20 +1027,26 @@ impl Store {
     pub fn redeem(&self, share_id: &str, code: &str) -> Result<(String, String)> {
         let mut c = self.catalog()?;
         let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let id: String = tx
+        let share_id = uuid(share_id)?;
+        let (id, code_hash): (String, String) = tx
             .query_row(
-                "SELECT artifact_id FROM shares WHERE id=?1 AND code_hash=?2 AND revoked=0",
-                params![uuid(share_id)?, hash(code)],
-                |r| r.get(0),
+                "SELECT artifact_id,code_hash FROM shares WHERE id=?1 AND revoked=0",
+                [&share_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
             .ok_or_else(Error::unauthorized)?;
+        if !crate::auth::equal(&hash(code), &code_hash)
+            && !crate::auth::equal(code, &self.invitation_code(&share_id, &code_hash))
+        {
+            return Err(Error::unauthorized());
+        }
         // Rotation cannot slip between checking the old code and creating a session.
         let value = token();
         tx.execute("DELETE FROM sessions WHERE expires<?1", [now()])?;
         tx.execute(
             "INSERT INTO sessions VALUES(?1,?2,?3)",
-            params![hash(&value), uuid(share_id)?, now() + 86400 * 7],
+            params![hash(&value), share_id, now() + 86400 * 7],
         )?;
         tx.commit()?;
         Ok((id, value))

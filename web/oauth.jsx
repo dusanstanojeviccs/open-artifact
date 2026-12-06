@@ -1,8 +1,50 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+function ConnectInstructions() {
+  const [endpoint, setEndpoint] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  const input = useRef(null);
+  useEffect(() => {
+    api("/.well-known/oauth-protected-resource/mcp")
+      .then(({ resource }) => setEndpoint(resource))
+      .catch(() => setError("Could not load this server’s MCP URL. Refresh to try again."));
+  }, []);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  async function copyEndpoint() {
+    try {
+      await navigator.clipboard.writeText(endpoint);
+      setError("");
+      setCopied(true);
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      setError("Select and copy the URL manually.");
+    }
+  }
+  return (
+    <section className="connection-setup" aria-labelledby="connect-client-title">
+      <h2 id="connect-client-title">Connect a client</h2>
+      <p>In your AI client’s MCP settings, add a remote server using Streamable HTTP and paste the URL below.</p>
+      <Label htmlFor="client-endpoint">MCP server URL</Label>
+      <div className="endpoint-row">
+        <Input id="client-endpoint" ref={input} readOnly value={endpoint} onFocus={(event) => event.target.select()} />
+        <Button variant="outline" disabled={!endpoint} onClick={copyEndpoint}>{copied ? "Copied" : "Copy URL"}</Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <p>Choose OAuth if prompted. Sign in to Open Artifact in the browser and approve the connection. Web clients need a publicly reachable HTTPS server.</p>
+      <a href="https://openartifact.sh/docs/connect/">Setup instructions by client</a>
+    </section>
+  );
+}
 
 export default function OAuth({ Brand, user }) {
   const complete = location.pathname === "/oauth/complete";
@@ -72,6 +114,7 @@ export default function OAuth({ Brand, user }) {
                 </Button>
               </div>
             ))}
+            <ConnectInstructions />
             <a href="/">Back to artifacts</a>
           </>
         ) : complete ? (

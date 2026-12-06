@@ -56,14 +56,10 @@ Docker enables outside requests within the container by default. Your Docker por
 
 The data directory stores everything that belongs to your artifacts:
 
-```text
-data/
-  catalog.sqlite
-  artifacts/
-    UUID/
-      artifact.sqlite
-      assets/ASSET_UUID
-```
+<figure className="docs-diagram">
+  <img src="/diagrams/storage.svg" alt="The data directory contains catalog.sqlite, invitation.key, and an artifacts folder. Each artifact has its own UUID folder containing artifact.sqlite and uploaded files under assets/ASSET_UUID." />
+  <figcaption><a href="/diagrams/storage.drawio" download>Download storage diagram (.drawio)</a></figcaption>
+</figure>
 
 The artifact database contains frontend source, editable components, compiled code, version history, saved state, and action records. Each artifact has a separate directory and database. Moving the data directory moves all of these together. Stop the service before copying it.
 

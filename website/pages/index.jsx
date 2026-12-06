@@ -4,8 +4,16 @@ import { useState } from "react";
 import Brand, { GithubIcon } from "../components/Brand";
 import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
+import CopyCode from "../components/CopyCode";
+import ClientSetup from "../components/ClientSetup";
 import HarnessLogos from "../components/HarnessLogos";
-import { REPO } from "../lib/site";
+import {
+  DOCKER_COMMAND,
+  INSTALL_COMMAND,
+  POWERSHELL_COMMAND,
+  RAILWAY_COMMAND,
+  REPO,
+} from "../lib/site";
 
 function Arrow({ diagonal = false }) {
   return (
@@ -27,6 +35,8 @@ function Arrow({ diagonal = false }) {
 
 export default function Home() {
   const [menu, setMenu] = useState(false);
+  const [install, setInstall] = useState("docker");
+  const [client, setClient] = useState("codex");
   return (
     <div className="landing">
       <Head>
@@ -118,30 +128,148 @@ export default function Home() {
         </section>
         <ClientLogos />
         <HarnessLogos />
+        <div className="setup-section" id="start">
+          <div className="setup-row section-pad">
+            <div className="setup-copy">
+              <span className="step-index mono">Step 1</span>
+              <h3>Host the server</h3>
+              <p>
+                {install === "docker" ? (
+                  <>
+                    Choose a username and a password of at least 6 characters,
+                    then run this command. Open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a> to sign
+                    in.
+                  </>
+                ) : install === "local" ? (
+                  <>
+                    Use Bash on Linux or macOS, or Git Bash or PowerShell on Windows x64.
+                    Choose your admin login when prompted. It starts the server in the background. Open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a> to sign
+                    in.
+                  </>
+                ) : (
+                  <>
+                    Choose your username and password in the commands below.
+                    They create a Railway project with storage and deploy the
+                    server. Open the Railway address to sign in.
+                  </>
+                )}
+              </p>
+              <Link
+                className="text-link"
+                href={
+                  {
+                    docker: "/docs/quickstart/",
+                    local: "/docs/local/",
+                    railway: "/docs/railway/",
+                  }[install]
+                }
+              >
+                Setup instructions
+                <Arrow diagonal />
+              </Link>
+            </div>
+            <div className="install-detail">
+              <CopyCode
+                code={
+                  {
+                    docker: DOCKER_COMMAND,
+                    local: INSTALL_COMMAND,
+                    railway: RAILWAY_COMMAND,
+                  }[install]
+                }
+                label={
+                  {
+                    docker: "Docker",
+                    local: "Local",
+                    railway: "Railway",
+                  }[install]
+                }
+                tabs={[
+                  { id: "docker", label: "Docker" },
+                  { id: "local", label: "Local" },
+                  { id: "railway", label: "Railway" },
+                ]}
+                activeTab={install}
+                onTabChange={setInstall}
+              >
+                {install === "local" && (
+                  <details className="client-skill">
+                    <summary>Using PowerShell?</summary>
+                    <div className="client-skill-body">
+                      <CopyCode code={POWERSHELL_COMMAND} label="PowerShell" />
+                    </div>
+                  </details>
+                )}
+              </CopyCode>
+            </div>
+          </div>
+          <div className="setup-row connection-row section-pad" id="connect">
+            <div className="setup-copy">
+              <span className="step-index mono">Step 2</span>
+              <h3>Connect an AI client</h3>
+              <p>
+                Add the MCP URL to your AI client. Choose a web app or coding
+                tool below, then sign in and approve access. Web apps need a
+                publicly reachable HTTPS server.
+              </p>
+              {install === "railway" && (
+                <p>
+                  Replace <code>your-server.up.railway.app</code> with the
+                  domain Railway gave you.
+                </p>
+              )}
+              <Link className="text-link" href="/docs/connect/">
+                Connection guide
+                <Arrow diagonal />
+              </Link>
+            </div>
+            <div className="connect-detail">
+              <ClientSetup
+                client={client}
+                onClientChange={setClient}
+                origin={
+                  install === "railway"
+                    ? "https://your-server.up.railway.app"
+                    : "http://localhost:3000"
+                }
+              />
+            </div>
+          </div>
+        </div>
+        <section className="open-source section-pad" id="open-source" aria-labelledby="open-source-title">
+          <h2 id="open-source-title">Open source</h2>
+          <div className="maker-note">
+            <p>
+              Everyone should have access to coding tools and a say
+              in how they work. Open Artifact fights vendor lock-in by keeping
+              your apps and their data on your own server. You can switch AI
+              tools and keep using what you’ve built.
+            </p>
+            <p>
+              Open Artifact is free forever. The MIT license lets anyone fork
+              the project, change it, and share their own version.
+            </p>
+            <a className="text-link" href={`${REPO}/blob/main/LICENSE`}>Read the MIT license <Arrow diagonal /></a>
+          </div>
+        </section>
         <section
           className="why-section section-pad"
           id="why"
           aria-labelledby="why-title"
         >
-          <h2 id="why-title">
-            Why am I making <br />
-            this?
-          </h2>
+          <h2 id="why-title">Note from the Author</h2>
           <div className="maker-note">
             <p>
-              I like artifacts in Claude Code because I can work with what the
-              AI made and show it to someone else.
-            </p>
-            <p>
-              When I hit my Claude usage limit, I switched to ChatGPT. Without
-              artifacts, the experience felt so much worse. I missed being able
-              to open what I’d just made, try it out, and send someone a link.
+              I really missed artifacts after switching to ChatGPT and open-weight
+              models. Without artifacts, the experience felt so much worse.
             </p>
             <p>
               I’m building Open Artifact so I can do the same with other models
               and clients, and host the apps myself.
             </p>
-            <p className="maker-signature">— Dusan</p>
+            <p className="maker-signature">-Dusan</p>
           </div>
         </section>
       </main>

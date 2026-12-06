@@ -85,7 +85,7 @@ pub fn tools() -> Value {
         ),
         tool(
             "create_share",
-            "Create a named recipient's share with a unique secret code. The recipient name is server-assigned. Return link and code separately; code is shown only once.",
+            "Create a named recipient's share with a unique secret code. The recipient name is server-assigned. Send the invitation_url to the recipient. Its fragment includes the access code.",
             json!({"artifact_id":id,"name":s,"can_edit":{"type":"boolean","default":true}}),
             vec!["artifact_id", "name"],
             false
@@ -183,8 +183,10 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
             }
             match app.tool(name, args).await {
                 Ok(mut value) => {
-                    if let Some(path) = value["url"].as_str() {
-                        value["url"] = json!(format!("{}{path}", app.config.public_url));
+                    for field in ["url", "invitation_url"] {
+                        if let Some(path) = value[field].as_str() {
+                            value[field] = json!(format!("{}{path}", app.config.public_url));
+                        }
                     }
                     let image = if crate::review::handles(name) {
                         value

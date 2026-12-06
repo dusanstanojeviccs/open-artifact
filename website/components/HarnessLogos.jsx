@@ -1,10 +1,10 @@
 const clients = [
-  ["Claude Code", "/clients/claude.svg"],
-  ["Antigravity", "/harnesses/antigravity.svg"],
   ["ChatGPT", "/clients/chatgpt.svg"],
-  ["Cursor", "/harnesses/cursor.svg"],
   ["Codex", "/harnesses/codex.svg"],
   ["OpenCode", "/harnesses/opencode.svg"],
+  ["Claude Code", "/clients/claude.svg"],
+  ["Cursor", "/harnesses/cursor.svg"],
+  ["Antigravity", "/harnesses/antigravity.svg"],
 ];
 
 export default function HarnessLogos() {

@@ -104,7 +104,7 @@ export default function Library({ user, Brand }) {
               variant="ghost"
               onClick={async () => {
                 try {
-                  await api("/api/logout", {});
+                  await api("/api/logout", { logout_csrf: user.logout_csrf });
                   location.reload();
                 } catch (e) {
                   setError(e.message);

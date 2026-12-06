@@ -41,6 +41,7 @@ async function runCase(browser, flow) {
             "/frame",
             "/static/shell.js",
             "/static/shell.css",
+            "/static/icon.svg",
             api,
             api + "/bundle",
           ].includes(path) ||

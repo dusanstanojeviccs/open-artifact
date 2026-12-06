@@ -253,7 +253,7 @@ impl App {
                 self.blocking(move |s| s.pin(&id, pinned)).await
             }
             "list_artifact_types" => Ok(
-                json!({"limits":{"max_artifact_bytes":self.config.max_artifact_bytes,"max_asset_bytes":self.config.max_asset_bytes},"types":[{"kind":"app","description":"Custom React app with actions and saved state"},{"kind":"presentation","description":"Slides with server-owned navigation, overview, notes, keyboard controls, and fullscreen. Supply slides; source, CSS, actions, and components are not accepted.","layouts":["cover","content","columns","image"],"max_slides":100}]}),
+                json!({"limits":{"max_artifact_bytes":self.config.max_artifact_bytes,"max_asset_bytes":self.config.max_asset_bytes},"types":[{"kind":"app","description":"Custom React app with actions and saved state"},{"kind":"presentation","description":"Slides with server-owned navigation, overview, notes, and keyboard controls. Supply slides; source, CSS, actions, and components are not accepted.","layouts":["cover","content","columns","image"],"max_slides":100}]}),
             ),
             "create_share" => {
                 let id = string(&args, "artifact_id")?;

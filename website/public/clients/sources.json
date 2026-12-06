@@ -34,5 +34,11 @@
     "collection": "Lobe Icons (MIT)",
     "asset": "gemini-color.svg",
     "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
+  },
+  "grok": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/grok.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "grok.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
   }
 }

@@ -14,17 +14,15 @@ import { Label } from "@/components/ui/label";
 import ShareDialog from "./share-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
-function Brand() {
+function Brand({ href = "/" }) {
   return (
-    <a className="brand" href="/">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <path
-          fill="#ff354b"
-          fillRule="evenodd"
-          d="M12 39Q12 12 40 12H81L67 28H42Q29 28 29 42V63L12 81ZM88 61Q88 88 60 88H19L33 72H58Q71 72 71 58V37L88 19Z"
-        />
-      </svg>{" "}
-      <span>Open Artifact</span>
+    <a className="brand" href={href}>
+      <img
+        src="/static/openartifact.svg"
+        width="153"
+        height="30"
+        alt="Open Artifact"
+      />
     </a>
   );
 }
@@ -35,8 +33,8 @@ function ErrorMessage({ error }) {
     </Alert>
   ) : null;
 }
-function Login({ onLogin, share }) {
-  const [error, setError] = useState(""),
+function Login({ onLogin, share, initialError = "" }) {
+  const [error, setError] = useState(initialError),
     [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
@@ -60,7 +58,7 @@ function Login({ onLogin, share }) {
   return (
     <div className="login-page">
       <header>
-        <Brand />
+        <Brand href="https://openartifact.sh/" />
       </header>
       <main className="login">
         <div className="eyebrow">
@@ -139,30 +137,10 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
     [sharing, setSharing] = useState(false),
     [updated, setUpdated] = useState(false),
     [connection, setConnection] = useState("");
-  const [fullscreen, setFullscreen] = useState(false);
   const [issue, setIssue] = useState(null);
   const recorder = useRef(createRecorder());
   const diagnosticRate = useRef({ start: 0, count: 0 });
-  const viewer = useRef(null),
-    fullButton = useRef(null);
-  useEffect(() => {
-    const changed = () => {
-      setFullscreen(Boolean(document.fullscreenElement));
-      if (!document.fullscreenElement) fullButton.current?.focus();
-    };
-    document.addEventListener("fullscreenchange", changed);
-    return () => document.removeEventListener("fullscreenchange", changed);
-  }, []);
-  async function toggleFullscreen() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await viewer.current.requestFullscreen();
-    } catch {
-      setError(
-        "Fullscreen is unavailable in this browser. You can still use the slide controls.",
-      );
-    }
-  }
+  const viewer = useRef(null);
   const frame = useRef(null),
     live = useRef(null),
     ready = useRef(false),
@@ -476,7 +454,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
     return () => clearInterval(timer);
   }, [Boolean(data)]);
   return (
-    <div ref={viewer} className={`viewer ${fullscreen ? "is-fullscreen" : ""}`}>
+    <div ref={viewer} className="viewer">
       {testToken !== undefined ? (
         <header className="viewer-bar">Test copy · {data?.spec.title}</header>
       ) : (
@@ -490,9 +468,6 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
             live.current = { ...live.current, pinned };
             setData(live.current);
           }}
-          fullscreen={fullscreen}
-          onFullscreen={toggleFullscreen}
-          fullButton={fullButton}
           portal={viewer.current}
           onName={onName}
         />
@@ -619,6 +594,35 @@ function App() {
         .then(setUser)
         .catch(() => setUser(null));
   }, []);
+  const [inviteCode, setInviteCode] = useState(() =>
+    share ? new URLSearchParams(location.hash.slice(1)).get("code") : null,
+  );
+  const [inviteError, setInviteError] = useState("");
+  useEffect(() => {
+    if (!inviteCode || !share) return;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+    api(`/api/shares/${share}/redeem`, { code: inviteCode })
+      .then(({ artifact_id }) => {
+        sessionStorage.setItem(`share:${share}`, artifact_id);
+        setSharedId(artifact_id);
+      })
+      .catch((error) => {
+        sessionStorage.removeItem(`share:${share}`);
+        setSharedId(null);
+        setInviteError(error.message);
+      })
+      .finally(() => setInviteCode(null));
+  }, [inviteCode, share]);
+  if (inviteCode)
+    return (
+      <div className="loading" role="status">
+        Opening invitation…
+      </div>
+    );
   if (parts[1] === "test")
     return <Viewer id={parts[2]} testToken={location.hash.slice(1)} />;
   if (parts[1] === "p") return <PublicArtifact link={parts[2]} />;
@@ -627,6 +631,7 @@ function App() {
       return (
         <Login
           share={share}
+          initialError={inviteError}
           onLogin={(d) => {
             sessionStorage.setItem(`share:${share}`, d.artifact_id);
             setSharedId(d.artifact_id);

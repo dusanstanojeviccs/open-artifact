@@ -1,10 +1,11 @@
 export const CLIENTS = [
-  { id: "claude", label: "Claude Code", icon: "/clients/claude.svg" },
-  { id: "claude-web", label: "Claude web", icon: "/clients/claude.svg" },
-  { id: "chatgpt", label: "ChatGPT", icon: "/clients/chatgpt.svg" },
-  { id: "cursor", label: "Cursor", icon: "/harnesses/cursor.svg" },
   { id: "codex", label: "Codex", icon: "/harnesses/codex.svg" },
   { id: "opencode", label: "OpenCode", icon: "/harnesses/opencode.svg" },
+  { id: "antigravity", label: "Antigravity", icon: "/harnesses/antigravity.svg" },
+  { id: "chatgpt", label: "ChatGPT web", icon: "/clients/chatgpt.svg" },
+  { id: "claude", label: "Claude Code", icon: "/clients/claude.svg" },
+  { id: "claude-web", label: "Claude web", icon: "/clients/claude.svg" },
+  { id: "cursor", label: "Cursor", icon: "/harnesses/cursor.svg" },
   { id: "other", label: "Other", icon: "/harnesses/mcp.svg" },
 ];
 
@@ -57,6 +58,12 @@ export function clientSetup(client, origin = "http://localhost:3000") {
         label: "Claude Code",
         code: `claude mcp add --transport http --scope user open-artifact ${url}\nclaude mcp login open-artifact\nclaude mcp get open-artifact`,
         note: "Run in your terminal with Claude Code installed. Sign in with your Open Artifact login when the browser opens. The last command checks the connection.",
+      };
+    case "antigravity":
+      return {
+        label: "Antigravity configuration",
+        code: JSON.stringify({ mcpServers: { "open-artifact": { serverUrl: url } } }, null, 2),
+        note: "In Antigravity IDE, open MCP Servers → Manage MCP Servers → View raw config. Add this server to your mcp_config.json.",
       };
     case "cursor":
       return {

@@ -273,7 +273,7 @@
   }
 }
 
-.why-section {
+:is(.why-section, .open-source) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 80px;
@@ -281,11 +281,14 @@
   padding-top: 84px;
   padding-bottom: 48px;
 }
-.why-section h2 {
+:is(.why-section, .open-source) h2 {
   font-size: clamp(40px, 4.5vw, 64px);
   line-height: 1.13;
   font-weight: 500;
   letter-spacing: -0.045em;
+}
+.open-source .text-link {
+  margin-top: 24px;
 }
 .maker-note {
   padding-top: 3px;
@@ -320,12 +323,12 @@
   .coverflow-title {
     gap: 10px;
   }
-  .why-section {
+  :is(.why-section, .open-source) {
     grid-template-columns: 1fr;
     gap: 32px;
     padding-block: 48px;
   }
-  .why-section h2 {
+  :is(.why-section, .open-source) h2 {
     font-size: 44px;
   }
   .why-section h2 br {
@@ -410,11 +413,11 @@
     display: inline-block;
     padding-block: 12px 0;
   }
-  .why-section {
+  :is(.why-section, .open-source) {
     gap: 28px;
     padding-block: 40px 32px;
   }
-  .why-section h2 {
+  :is(.why-section, .open-source) h2 {
     font-size: clamp(32px, 9.5vw, 38px);
   }
   .maker-note p {

@@ -54,16 +54,11 @@ select:focus-visible {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  white-space: nowrap;
 }
-.brand svg {
-  width: 25px;
-  height: 25px;
-  flex: none;
+.brand img {
+  display: block;
+  width: 153px;
+  height: auto;
 }
 .topbar {
   border-bottom: 1px solid var(--border);
@@ -1065,11 +1060,6 @@ footer {
   padding: 40px;
   color: var(--muted-foreground);
 }
-.viewer:fullscreen {
-  height: 100dvh;
-  width: 100vw;
-  background: var(--background);
-}
 @media (max-width: 850px) {
   .library-heading {
     align-items: flex-start;
@@ -1272,6 +1262,22 @@ footer {
   display: flex;
   gap: 12px;
 }
+.connection-setup {
+  border-top: 1px solid var(--border);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.connection-setup h2 { font-size: 18px; font-weight: 600; }
+.connection-setup p {
+  margin: 12px 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.connection-setup [data-slot="label"] { margin: 16px 0 6px; }
+.endpoint-row { display: flex; align-items: center; gap: 8px; }
+.endpoint-row input { min-width: 0; font-family: ui-monospace, monospace; }
+.connection-setup a { font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
 .oauth-connection {
   display: flex;
   justify-content: space-between;

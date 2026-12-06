@@ -5,8 +5,6 @@ import {
   Share2,
   Pin,
   RotateCw,
-  Maximize,
-  Minimize,
   History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,9 +28,6 @@ export default function ViewerToolbar({
   onShare,
   onError,
   onPinned,
-  fullscreen,
-  onFullscreen,
-  fullButton,
   portal,
   onName,
 }) {
@@ -233,18 +228,6 @@ export default function ViewerToolbar({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-        )}
-        {data?.spec.kind === "presentation" && (
-          <Button
-            ref={fullButton}
-            variant="ghost"
-            size="icon"
-            onClick={onFullscreen}
-            aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-            title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-          >
-            {fullscreen ? <Minimize /> : <Maximize />}
-          </Button>
         )}
         {owner && (
           <Button
