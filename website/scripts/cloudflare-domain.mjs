@@ -31,7 +31,10 @@ const connected = existing || (await request("POST", { name: domain }));
 console.log(
   `Pages domain ${domain}: ${connected.status || "pending validation"}.`,
 );
-if (connected.status !== "active")
+if (connected.status !== "active") {
   console.log(
     `DNS must point ${domain} to ${project}.pages.dev. Cloudflare will finish HTTPS validation automatically.`,
   );
+  if (domain === "install.openartifact.sh" && project === "open-artifact-install")
+    await import("./install-dns.mjs");
+}
