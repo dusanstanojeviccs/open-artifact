@@ -5,7 +5,12 @@ import Brand, { Mark, GithubIcon } from "../components/Brand";
 import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
 import CopyCode from "../components/CopyCode";
-import { DOCKER_COMMAND, INSTALL_COMMAND, REPO } from "../lib/site";
+import {
+  DOCKER_COMMAND,
+  LOCAL_COMMAND,
+  RAILWAY_COMMAND,
+  REPO,
+} from "../lib/site";
 
 function Arrow({ diagonal = false }) {
   return (
@@ -111,8 +116,8 @@ export default function Home() {
             <div className="hero-aside">
               <p>
                 An artifact is anything an AI makes for you that you'd put in
-                front of someone: a design, a deck, a document, a dashboard,
-                or a small interactive tool.
+                front of someone: a design, a deck, a document, a dashboard, or
+                a small interactive tool.
               </p>
             </div>
           </div>
@@ -136,30 +141,20 @@ export default function Home() {
           </div>
           <div className="setup-row section-pad">
             <div className="setup-copy">
-              <span className="step-index mono">01</span>
+              <span className="step-index mono">Step 1</span>
               <h3>Host the server</h3>
               <p>
-                Install it locally, or run the Docker image. Both include
-                everything needed to build your artifacts.
+                Run it on your computer or on Railway. Everything needed to
+                build artifacts is included.
               </p>
-              <div className="install-options" aria-label="Hosting options">
-                <button
-                  aria-pressed={install === "docker"}
-                  onClick={() => setInstall("docker")}
-                >
-                  Docker
-                </button>
-                <button
-                  aria-pressed={install === "local"}
-                  onClick={() => setInstall("local")}
-                >
-                  Local install
-                </button>
-              </div>
               <Link
                 className="text-link"
                 href={
-                  install === "docker" ? "/docs/quickstart/" : "/docs/local/"
+                  {
+                    docker: "/docs/quickstart/",
+                    local: "/docs/local/",
+                    railway: "/docs/railway/",
+                  }[install]
                 }
               >
                 Setup instructions
@@ -167,44 +162,59 @@ export default function Home() {
               </Link>
             </div>
             <div className="install-detail">
-              {install === "docker" ? (
-                <>
-                  <CopyCode code={DOCKER_COMMAND} />
-                  <p className="setup-note">
-                    Set your login in .env first.{" "}
-                    <Link href="/docs/quickstart/">
-                      Quickstart
-                      <Arrow diagonal />
-                    </Link>
-                  </p>
-                </>
-              ) : (
-                <>
-                  <CopyCode code={INSTALL_COMMAND} />
-                  <p className="setup-note">
-                    Linux and macOS. Installs the released runtime and a
-                    background service. Accepts local connections by default.{" "}
-                    <Link href="/docs/local/">
-                      Local setup
-                      <Arrow diagonal />
-                    </Link>
-                  </p>
-                </>
-              )}
+              <CopyCode
+                code={
+                  {
+                    docker: DOCKER_COMMAND,
+                    local: LOCAL_COMMAND,
+                    railway: RAILWAY_COMMAND,
+                  }[install]
+                }
+                label={
+                  { docker: "Docker", local: "Local", railway: "Railway" }[
+                    install
+                  ]
+                }
+                tabs={[
+                  { id: "docker", label: "Docker" },
+                  { id: "local", label: "Local" },
+                  { id: "railway", label: "Railway" },
+                ]}
+                activeTab={install}
+                onTabChange={setInstall}
+              />
+              <p className="setup-note">
+                {install === "docker" ? (
+                  <>
+                    Choose your username and a password of at least 12
+                    characters. Open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a> and sign
+                    in.
+                  </>
+                ) : install === "local" ? (
+                  <>
+                    Linux and macOS. Choose your login when asked, then open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a>. The
+                    server runs in the background.
+                  </>
+                ) : (
+                  <>
+                    Choose your login before running. This creates a project,
+                    uses its production environment, adds persistent storage and
+                    deploys. Open the Railway address to sign in.
+                  </>
+                )}
+              </p>
             </div>
           </div>
-          <p className="setup-note section-pad">
-            For a public server, follow the{" "}
-            <Link href="/docs/railway/">Railway instructions</Link>.
-          </p>
           <div className="setup-row connection-row section-pad">
             <div className="setup-copy">
-              <span className="step-index mono">02</span>
+              <span className="step-index mono">Step 2</span>
               <h3>Connect an AI client</h3>
               <p>
-                Add the MCP server to your AI client.
-                <br />
-                It can then create and update artifacts.
+                Add the MCP URL to your AI client. Sign in in the browser and
+                approve the connection. If your client asks for a code, paste it
+                back into the terminal.
               </p>
               <Link className="text-link" href="/docs/connect/">
                 Connection settings
@@ -221,11 +231,11 @@ export default function Home() {
                 <dl>
                   <div>
                     <dt>Server URL</dt>
-                    <dd>https://your-server/mcp</dd>
-                  </div>
-                  <div>
-                    <dt>Authorization</dt>
-                    <dd>Bearer YOUR_API_TOKEN</dd>
+                    <dd>
+                      {install === "railway"
+                        ? "https://your-server.up.railway.app/mcp"
+                        : "http://localhost:3000/mcp"}
+                    </dd>
                   </div>
                 </dl>
                 <div className="config-footer">
@@ -236,13 +246,6 @@ export default function Home() {
                   </Link>
                 </div>
               </div>
-              <p className="setup-note">
-                The building skill comes with MCP.{" "}
-                <Link href="/docs/connect/#older-clients-add-the-skill-too">
-                  Skill setup for older clients
-                  <Arrow diagonal />
-                </Link>
-              </p>
             </div>
           </div>
         </section>

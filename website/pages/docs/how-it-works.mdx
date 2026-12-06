@@ -31,7 +31,7 @@ The authenticated `/mcp` endpoint uses Streamable HTTP with JSON responses. It s
 | `revoke_share` | Disables an invitation and its sessions |
 | `get_building_skill` | Returns the guide and examples for agents |
 
-The same tool operations are available at `POST /api/tools/TOOL_NAME` with a bearer token and JSON body. There is also a dependency-free stdio adapter in `scripts/mcp-stdio.mjs`.
+The same tool operations are available at `POST /api/tools/TOOL_NAME` with a bearer token and JSON body. The server advertises OAuth discovery metadata and supports authorization-code login with PKCE and rotating refresh tokens. Clients register exact callback URLs; the server does not fetch remote client metadata. There is also a dependency-free stdio adapter in `scripts/mcp-stdio.mjs`.
 
 ## An artifact is a small React app
 
@@ -117,7 +117,7 @@ Frontends run inside an opaque-origin sandboxed iframe. They cannot read the hos
 
 Library thumbnails use the same sandbox with a separate read-only bridge. They render the artifact's UI and saved state, but cannot run actions or change the host's URL. Only that artifact's images can load, within preview size limits. Previews unload when scrolled away.
 
-The owner API token can create and modify any artifact. Share codes are bearer credentials with owner-assigned names, not verified identities. Read-only shares cannot run actions; editable shares can run any registered action unless the action checks a finer rule. All viewers can read the complete state.
+An approved MCP client or optional owner API token can create and modify any artifact. Share codes are bearer credentials with owner-assigned names, not verified identities. Read-only shares cannot run actions; editable shares can run any registered action unless the action checks a finer rule. All viewers can read the complete state.
 
 This is a single-owner server with limited share recipients. QuickJS and SQLite run in the Rust process; this is not a separate OS container per artifact. Frontend JavaScript has no CPU quota. Keep dependencies patched, and do not treat it as hostile public multi-tenant code hosting.
 

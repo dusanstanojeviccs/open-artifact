@@ -3,6 +3,7 @@ mod components;
 mod config;
 mod error;
 mod mcp;
+mod oauth;
 mod presentation;
 mod sandbox;
 mod service;
@@ -69,15 +70,29 @@ async fn run() -> Result<()> {
         builds: Arc::new(Semaphore::new(2)),
         login_attempts: Arc::new(Mutex::new(vec![])),
     };
+    oauth::initialize(&app.store)?;
     app.store
         .bind_owner_credentials(&store::hash(&serde_json::to_string(&(
             &app.config.username,
             &app.config.password,
             &app.config.api_token,
+            &app.config.public_url,
         ))?))?;
     let router = Router::new()
         .route("/healthz", get(|| async { Json(json!({"status":"ok"})) }))
         .route("/mcp", post(mcp::handle))
+        .route("/.well-known/oauth-protected-resource", get(oauth::resource_metadata))
+        .route("/.well-known/oauth-protected-resource/mcp", get(oauth::resource_metadata))
+        .route("/.well-known/oauth-authorization-server", get(oauth::metadata))
+        .route("/oauth/register", post(oauth::register).layer(DefaultBodyLimit::max(16 * 1024)))
+        .route("/oauth/token", post(oauth::exchange).layer(DefaultBodyLimit::max(8192)))
+        .route("/oauth/revoke", post(oauth::revoke).layer(DefaultBodyLimit::max(8192)))
+        .route("/oauth/authorize", get(index))
+        .route("/oauth/complete", get(index))
+        .route("/connections", get(index))
+        .route("/api/oauth/authorize", get(oauth::consent_details).post(oauth::consent).layer(DefaultBodyLimit::max(8192)))
+        .route("/api/oauth/connections", get(oauth::connections))
+        .route("/api/oauth/connections/{id}", delete(oauth::disconnect))
         .route("/api/login", post(login).layer(DefaultBodyLimit::max(8192)))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
@@ -105,7 +120,10 @@ async fn run() -> Result<()> {
             app.config.max_asset_bytes.saturating_mul(4) / 3 + 4 * 1024 * 1024,
         ))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
-        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .layer(middleware::from_fn(oauth::public_headers))
+        .layer(tower_http::trace::TraceLayer::new_for_http().make_span_with(|req: &Request| {
+            tracing::info_span!("request", method = %req.method(), path = %req.uri().path())
+        }))
         .with_state(app.clone());
     let addr = std::net::SocketAddr::new(app.config.host.parse().unwrap(), app.config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
@@ -167,7 +185,15 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         if (req.uri().path() == "/mcp" || req.uri().path().starts_with("/api/tools/"))
             && let Err(e) = auth::owner(&app, headers).await
         {
-            return e.into_response();
+            let mut response = e.into_response();
+            if req.uri().path() == "/mcp" && response.status() == StatusCode::UNAUTHORIZED {
+                response.headers_mut().insert("www-authenticate", HeaderValue::from_str(&format!(
+                    "Bearer resource_metadata=\"{}/.well-known/oauth-protected-resource/mcp\", scope=\"artifacts\"", app.config.public_url)).unwrap());
+                response
+                    .headers_mut()
+                    .insert("cache-control", HeaderValue::from_static("no-store"));
+            }
+            return response;
         }
         if req.method() != axum::http::Method::GET
             && req.method() != axum::http::Method::HEAD

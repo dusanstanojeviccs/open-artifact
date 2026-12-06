@@ -338,32 +338,73 @@ test(
       );
 
       await t.test(
-        "setup controls copy a runnable command and open the correct guide",
+        "setup tabs copy complete commands and describe browser sign-in",
         async () => {
+          await expect(page.getByText("Step 1", { exact: true })).toBeVisible();
+          await expect(page.getByText("Step 2", { exact: true })).toBeVisible();
           await page
-            .getByRole("button", { name: "Copy terminal command" })
+            .getByRole("button", { name: "Copy docker command" })
             .click();
           const copied = await page.evaluate(() =>
             navigator.clipboard.readText(),
           );
           assert.match(copied, /docker run -d --name open-artifact/);
           assert.match(copied, /open-artifact-data:\/data/);
-          assert.match(copied, /dusanstanojeviccs\/open-artifact:latest/);
+          assert.match(copied, /ARTIFACT_USERNAME=admin/);
+          assert.match(copied, /ARTIFACT_PASSWORD=/);
+          assert.doesNotMatch(
+            copied,
+            /--env-file|ALLOW_OUTSIDE_REQUESTS|HOST=|DATA_DIR=|API_TOKEN/,
+          );
           await expect(page.getByRole("status")).toContainText(
             "Copied to clipboard",
           );
+          await page.getByRole("tab", { name: "Local", exact: true }).click();
           await page
-            .getByRole("button", { name: "Local install", exact: true })
+            .getByRole("button", { name: "Copy local command" })
             .click();
-          await page
-            .getByRole("button", { name: "Copy terminal command" })
-            .click();
+          const local = await page.evaluate(() =>
+            navigator.clipboard.readText(),
+          );
           assert.match(
-            await page.evaluate(() => navigator.clipboard.readText()),
+            local,
             /curl -fsSL https:\/\/raw\.githubusercontent\.com\/dusanstanojeviccs\/open-artifact\/main\/scripts\/install\.sh \| bash/,
           );
-          await page.getByRole("link", { name: "Local setup" }).click();
-          await expect(page).toHaveURL(origin + "/docs/local/");
+          assert.match(local, /service status/);
+          await expect(
+            page.getByRole("link", { name: "Setup instructions" }),
+          ).toHaveAttribute("href", "/docs/local/");
+          await page.getByRole("tab", { name: "Local", exact: true }).focus();
+          await page.keyboard.press("ArrowRight");
+          await expect(
+            page.getByRole("tab", { name: "Railway", exact: true }),
+          ).toBeFocused();
+          await expect(
+            page.getByRole("tab", { name: "Railway", exact: true }),
+          ).toHaveAttribute("aria-selected", "true");
+          await page
+            .getByRole("button", { name: "Copy railway command" })
+            .click();
+          const railway = await page.evaluate(() =>
+            navigator.clipboard.readText(),
+          );
+          for (const command of [
+            "railway login",
+            "railway init",
+            "railway environment production",
+            "ARTIFACT_USERNAME=",
+            "ARTIFACT_PASSWORD=",
+            "railway volume add",
+            "railway domain --port 3000",
+            "railway up --detach",
+          ])
+            assert.ok(railway.includes(command));
+          assert.doesNotMatch(
+            await page.locator("#start").textContent(),
+            /YOUR_API_TOKEN|Skill setup for older clients|The building skill comes/,
+          );
+          await page.getByRole("link", { name: "Setup instructions" }).click();
+          await expect(page).toHaveURL(origin + "/docs/railway/");
           await visit("/docs/quickstart/");
           await page
             .getByRole("button", { name: "Copy terminal command" })

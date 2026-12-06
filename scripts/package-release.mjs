@@ -34,6 +34,8 @@ await mkdir(join(root, "scripts"));
 for (const name of [
   "compile.mjs",
   "mcp-stdio.mjs",
+  "mcp-auth.mjs",
+  "mcp-login.mjs",
   "local-service.mjs",
   "install-runtime.mjs",
 ])

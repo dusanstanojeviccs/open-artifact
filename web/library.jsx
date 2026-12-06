@@ -96,6 +96,9 @@ export default function Library({ user, Brand }) {
           <Brand />
           <div className="user">
             <span className="user-name">{user.name}</span>
+            <a className="library-connections" href="/connections">
+              Connected clients
+            </a>
             <ThemeToggle />
             <Button
               variant="ghost"

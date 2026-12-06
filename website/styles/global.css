@@ -369,32 +369,6 @@ input:focus-visible,
   font-size: 13px;
   line-height: 1.8;
 }
-.install-options {
-  display: inline-flex;
-  margin-top: 24px;
-  border: 1px solid #41444a;
-  border-radius: 3px;
-}
-.install-options button {
-  min-height: 35px;
-  padding: 8px 19px;
-  border: 0;
-  border-right: 1px solid #41444a;
-  background: transparent;
-  color: #a7acb4;
-  font-size: 11px;
-}
-.install-options button:last-child {
-  border: 0;
-}
-.install-options button[aria-pressed="true"] {
-  background: #25272c;
-  color: #f1f1ef;
-}
-.install-options button:hover {
-  background: #2b2e33;
-  color: #fff;
-}
 .text-link {
   display: inline-flex;
   align-items: center;
@@ -1031,13 +1005,6 @@ input:focus-visible,
     line-height: 1.7;
     margin-top: 12px;
   }
-  .install-options {
-    margin-top: 20px;
-  }
-  .install-options button {
-    min-height: 39px;
-    font-size: 11px;
-  }
   .setup-copy > .text-link {
     margin-top: 18px;
     font-size: 11px;
@@ -1164,4 +1131,55 @@ input:focus-visible,
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* The install choices belong to the terminal they control. */
+.install-detail .code-toolbar {
+  padding: 0 16px 0 8px;
+  min-height: 51px;
+  gap: 12px;
+}
+.install-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 4px;
+}
+.code-toolbar .install-tabs button {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 14px;
+  min-height: 50px;
+  color: #a7acb4;
+  font:
+    12px "Instrument Sans",
+    sans-serif;
+}
+.code-toolbar .install-tabs button[aria-selected="true"] {
+  color: #f2f2ef;
+  border-bottom-color: var(--accent, #ff354b);
+}
+.code-toolbar .install-tabs button:hover {
+  color: #fff;
+  background: #1c1e22;
+}
+@media (max-width: 700px) {
+  .setup-copy {
+    padding-left: 0;
+  }
+  .setup-copy .step-index {
+    position: static;
+    margin-bottom: 12px;
+  }
+  .code-toolbar .install-tabs button {
+    padding: 0 12px;
+  }
+  .install-detail .code-toolbar {
+    padding-right: 10px;
+  }
+}
+
+.install-detail .code-card pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

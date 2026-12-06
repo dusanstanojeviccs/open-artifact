@@ -28,20 +28,19 @@ Connect through MCP from Claude, Codex, Cursor, OpenCode, or another compatible 
 curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | bash
 ```
 
-Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It generates your login and API token in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
+Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It asks you to choose an admin username and password, saves them in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
 
 **Docker**
 
 The first Docker Hub image is not published yet; registry credentials still need to be configured. To try the current checkout now, run `docker build -t dusanstanojeviccs/open-artifact:latest .`, then use the command below.
 
-Create a private `.env` file with `ARTIFACT_USERNAME`, `ARTIFACT_PASSWORD` (at least 12 characters), `ARTIFACT_API_TOKEN` (a random secret of at least 32 characters), and `PUBLIC_URL=http://localhost:3000`. Then run:
+Choose your username and replace the password below (at least 12 characters):
 
 ```sh
 docker run -d --name open-artifact \
   -p 127.0.0.1:3000:3000 \
-  --env-file .env \
-  -e ALLOW_OUTSIDE_REQUESTS=true \
-  -e HOST=0.0.0.0 -e DATA_DIR=/data \
+  -e ARTIFACT_USERNAME=admin \
+  -e ARTIFACT_PASSWORD='choose-a-long-password' \
   -v open-artifact-data:/data \
   --restart unless-stopped \
   dusanstanojeviccs/open-artifact:latest
@@ -53,7 +52,7 @@ Open **http://localhost:3000**. Docker accepts connections through its network; 
 
 **Configuration**
 
-CLI flags override environment variables, which override a JSON config file. Configure outside access, data location, login, API token, and size limits. Code, assets, and each artifact’s SQLite database live under the data directory. Defaults: 256 MiB per artifact, 16 MiB per asset.
+CLI flags override environment variables, which override a JSON config file. Configure outside access, data location, login, and size limits. Code, assets, and each artifact’s SQLite database live under the data directory. Defaults: 256 MiB per artifact, 16 MiB per asset.
 
 ```sh
 open-artifact service status
@@ -73,16 +72,11 @@ A built-in presentation type provides slide navigation, keyboard shortcuts, an o
 
 ## Connecting an AI client
 
-Add a **Streamable HTTP MCP** server in your client:
+Add a **Streamable HTTP MCP** server in your client with URL `http://localhost:3000/mcp` (or your public HTTPS address plus `/mcp`). Connect, sign in in the browser, and approve access. If your client asks for a code, paste it back into the terminal. No API key is needed.
 
-| Setting | Value |
-| --- | --- |
-| URL | `http://localhost:3000/mcp`, or your public server URL plus `/mcp` |
-| Header | `Authorization: Bearer YOUR_API_TOKEN` |
+For clients that launch a local process, run `~/.local/bin/open-artifact login` once, then use `~/.local/bin/open-artifact mcp` as the MCP command. Both accept a hosted server URL as an argument. You can disconnect clients from the artifact library.
 
-A cloud-hosted client needs a public HTTPS address. The API token grants owner access; keep it in your client’s private settings.
-
-The MCP server includes the building skill. Older clients can also install [skills/build-artifact](skills/build-artifact), and clients that launch local processes can use the dependency-free [stdio adapter](scripts/mcp-stdio.mjs).
+A cloud-hosted client needs a public HTTPS address. Connected AI clients have owner access to all artifacts. The building guide is available through MCP automatically.
 
 [Client configuration and troubleshooting](https://openartifact.sh/docs/connect/)
 

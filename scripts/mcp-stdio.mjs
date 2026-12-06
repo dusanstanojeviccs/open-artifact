@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 // Dependency-free stdio adapter for clients without remote Streamable HTTP support.
 import { createInterface } from "node:readline";
-const origin = process.env.ARTIFACT_SERVER_URL?.replace(/\/$/, "");
-const token = process.env.ARTIFACT_API_TOKEN;
-if (!origin || !token) {
-  console.error("Set ARTIFACT_SERVER_URL and ARTIFACT_API_TOKEN");
-  process.exit(1);
-}
+import { serverOrigin, accessToken } from "./mcp-auth.mjs";
+const origin = serverOrigin(process.argv[2] || process.env.ARTIFACT_SERVER_URL);
 let version = "2025-11-25";
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 for await (const line of lines) {
@@ -17,12 +13,13 @@ for await (const line of lines) {
     const response = await fetch(`${origin}/mcp`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${await accessToken(origin)}`,
         "Content-Type": "application/json",
         Accept: "application/json, text/event-stream",
         "MCP-Protocol-Version": version,
       },
       body: line,
+      redirect: "error",
       signal: AbortSignal.timeout(60000),
     });
     if (response.status === 202) continue;

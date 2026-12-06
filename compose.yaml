@@ -3,12 +3,9 @@ services:
     image: dusanstanojeviccs/open-artifact:latest
     ports:
       - "127.0.0.1:3000:3000"
-    env_file: .env
     environment:
-      ALLOW_OUTSIDE_REQUESTS: "true"
-      HOST: 0.0.0.0
-      DATA_DIR: /data
-      PUBLIC_URL: http://localhost:3000
+      ARTIFACT_USERNAME: ${ARTIFACT_USERNAME:?Set your admin username}
+      ARTIFACT_PASSWORD: ${ARTIFACT_PASSWORD:?Set your admin password}
     volumes:
       - artifacts:/data
     restart: unless-stopped

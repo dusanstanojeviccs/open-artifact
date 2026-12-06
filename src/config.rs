@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use serde::Deserialize;
 use std::{collections::HashMap, env, net::IpAddr, path::PathBuf};
 
-pub const HELP: &str = "Open Artifact\nUsage: open-artifact [--config FILE] [OPTIONS]\n\nOptions (CLI > environment > JSON config > defaults):\n  --allow-outside-requests true|false  ALLOW_OUTSIDE_REQUESTS (default false)\n  --host IP                          HOST (127.0.0.1, or 0.0.0.0 if outside allowed)\n  --port NUMBER                      PORT (3000)\n  --public-url ORIGIN                PUBLIC_URL (http://localhost:PORT)\n  --data-dir PATH                    DATA_DIR (data; code, assets, databases)\n  --app-dir PATH                     APP_DIR (runtime installation directory)\n  --username VALUE                   ARTIFACT_USERNAME\n  --password VALUE                   ARTIFACT_PASSWORD (prefer config/env)\n  --api-token VALUE                  ARTIFACT_API_TOKEN (prefer config/env)\n  --max-artifact-bytes NUMBER         MAX_ARTIFACT_BYTES (268435456)\n  --max-asset-bytes NUMBER            MAX_ASSET_BYTES (16777216)\n  --config FILE                      ARTIFACT_CONFIG (JSON; unknown fields rejected)\n  --check-config                     Validate without starting the server\n  --help / --version\n";
+pub const HELP: &str = "Open Artifact\nUsage: open-artifact [--config FILE] [OPTIONS]\n\nOptions (CLI > environment > JSON config > defaults):\n  --allow-outside-requests true|false  ALLOW_OUTSIDE_REQUESTS (default false)\n  --host IP                          HOST (127.0.0.1, or 0.0.0.0 if outside allowed)\n  --port NUMBER                      PORT (3000)\n  --public-url ORIGIN                PUBLIC_URL (http://localhost:PORT)\n  --data-dir PATH                    DATA_DIR (data; code, assets, databases)\n  --app-dir PATH                     APP_DIR (runtime installation directory)\n  --username VALUE                   ARTIFACT_USERNAME\n  --password VALUE                   ARTIFACT_PASSWORD (prefer config/env)\n  --api-token VALUE                  ARTIFACT_API_TOKEN (optional; prefer config/env)\n  --max-artifact-bytes NUMBER         MAX_ARTIFACT_BYTES (268435456)\n  --max-asset-bytes NUMBER            MAX_ASSET_BYTES (16777216)\n  --config FILE                      ARTIFACT_CONFIG (JSON; unknown fields rejected)\n  --check-config                     Validate without starting the server\n  --help / --version\n";
 #[derive(Clone)]
 pub struct Config {
     pub username: String,
@@ -118,6 +118,10 @@ impl Config {
             password: choose("--password", "ARTIFACT_PASSWORD", f.password).unwrap_or_default(),
             api_token: choose("--api-token", "ARTIFACT_API_TOKEN", f.api_token).unwrap_or_default(),
             public_url: choose("--public-url", "PUBLIC_URL", f.public_url)
+                .or_else(|| {
+                    vars.get("RAILWAY_PUBLIC_DOMAIN")
+                        .map(|domain| format!("https://{domain}"))
+                })
                 .unwrap_or_else(|| format!("http://localhost:{port}"))
                 .trim_end_matches('/')
                 .into(),
@@ -150,10 +154,10 @@ impl Config {
         if config.username.trim().is_empty()
             || config.username.len() > 160
             || config.password.len() < 12
-            || config.api_token.len() < 32
+            || (!config.api_token.is_empty() && config.api_token.len() < 32)
         {
             return Err(Error::bad(
-                "Username is required (<=160 bytes); password must be >=12 characters and API token >=32",
+                "Username is required (<=160 bytes); password must be >=12 characters. Optional API token must be >=32 characters",
             ));
         }
         if port == 0
@@ -180,6 +184,9 @@ impl Config {
             return Err(Error::bad(
                 "PUBLIC_URL must be an http(s) origin without a path or credentials",
             ));
+        }
+        if uri.scheme_str() == Some("http") && !local_host(uri.host().unwrap()) {
+            return Err(Error::bad("PUBLIC_URL requires HTTPS except on localhost"));
         }
         if !allow_outside_requests && !local_host(uri.host().unwrap()) {
             return Err(Error::bad(
@@ -262,6 +269,29 @@ mod tests {
         ] {
             assert!(Config::load(args.iter().map(|x| x.to_string()).collect(), &env).is_err());
         }
+    }
+    #[test]
+    fn admin_login_is_enough_and_railway_sets_the_origin() {
+        let mut env = vars();
+        env.remove("ARTIFACT_API_TOKEN");
+        assert!(Config::load(vec![], &env).unwrap().api_token.is_empty());
+        env.insert("ALLOW_OUTSIDE_REQUESTS".into(), "true".into());
+        env.insert(
+            "RAILWAY_PUBLIC_DOMAIN".into(),
+            "example.up.railway.app".into(),
+        );
+        let c = Config::load(vec![], &env).unwrap();
+        assert_eq!(c.public_url, "https://example.up.railway.app");
+        assert_eq!(c.host, "0.0.0.0");
+        env.insert("PUBLIC_URL".into(), "https://custom.example".into());
+        assert_eq!(
+            Config::load(vec![], &env).unwrap().public_url,
+            "https://custom.example"
+        );
+        env.insert("PUBLIC_URL".into(), "http://remote.example".into());
+        assert!(Config::load(vec![], &env).is_err());
+        env.insert("ARTIFACT_API_TOKEN".into(), "short".into());
+        assert!(Config::load(vec![], &env).is_err());
     }
     #[test]
     fn unknown_file_field_does_not_leak_secrets() {

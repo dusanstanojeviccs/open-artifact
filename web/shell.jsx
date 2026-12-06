@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { api, tool } from "./api";
 import Library from "./library";
+import OAuth from "./oauth";
 import ViewerToolbar from "./viewer-toolbar";
 import ArtifactIssue from "./artifact-issue";
 import { createRecorder, diagnosticText } from "./diagnostics";
@@ -688,6 +689,8 @@ function App() {
   if (user === undefined)
     return <div className="loading">Opening your workspace…</div>;
   if (!user) return <Login onLogin={() => location.reload()} />;
+  if (parts[1] === "oauth" || parts[1] === "connections")
+    return <OAuth Brand={Brand} user={user} />;
   return parts[1] === "a" ? (
     <Viewer id={parts[2]} onUnauthorized={() => setUser(null)} />
   ) : (

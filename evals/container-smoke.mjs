@@ -21,23 +21,25 @@ const volume = `${name}-data`;
 const temp = await mkdtemp(join(tmpdir(), "artifact-container-"));
 await writeFile(
   join(temp, "env"),
-  `ARTIFACT_USERNAME=ContainerOwner\nARTIFACT_PASSWORD=${randomBytes(20).toString("hex")}\nARTIFACT_API_TOKEN=${randomBytes(32).toString("hex")}\nPUBLIC_URL=http://127.0.0.1:3000\nPORT=3000\n`,
+  `ARTIFACT_USERNAME=ContainerOwner\nARTIFACT_PASSWORD=${randomBytes(20).toString("hex")}\n`,
   { mode: 0o600 },
 );
 
 // With no network interface except loopback, use docker exec for HTTP requests.
 // No published port, host proxy, registry, DNS or external network is available.
+let cookie;
 const httpClient = `
   let text = '';
   for await (const chunk of process.stdin) text += chunk;
-  const {path, body} = JSON.parse(text);
+  const {path, body, cookie} = JSON.parse(text);
+  const payload = path === '/api/login' ? {username: process.env.ARTIFACT_USERNAME, password: process.env.ARTIFACT_PASSWORD} : body;
   const response = await fetch('http://127.0.0.1:3000' + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: {Authorization: 'Bearer ' + process.env.ARTIFACT_API_TOKEN, 'Content-Type': 'application/json'},
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: {'Content-Type': 'application/json', ...(cookie ? {Cookie: cookie, Origin: 'http://localhost:3000'} : {})},
+    body: body === undefined ? undefined : JSON.stringify(payload),
     signal: AbortSignal.timeout(25_000),
   });
-  console.log(JSON.stringify({status: response.status, base64: Buffer.from(await response.arrayBuffer()).toString('base64')}));
+  console.log(JSON.stringify({status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0], base64: Buffer.from(await response.arrayBuffer()).toString('base64')}));
 `;
 function rawRequest(path, body) {
   const result = JSON.parse(
@@ -53,9 +55,10 @@ function rawRequest(path, body) {
         "-e",
         httpClient,
       ],
-      JSON.stringify({ path, body }),
+      JSON.stringify({ path, body, cookie }),
     ),
   );
+  if (result.cookie) cookie = result.cookie;
   return { status: result.status, bytes: Buffer.from(result.base64, "base64") };
 }
 function request(path, body, expectedStatus = 200) {
@@ -87,7 +90,10 @@ async function boot() {
   );
   for (let i = 0; i < 100; i++) {
     try {
-      if (rawRequest("/healthz").status === 200) return;
+      if (rawRequest("/healthz").status === 200) {
+        request("/api/login", {});
+        return;
+      }
     } catch {}
     await delay(100);
   }

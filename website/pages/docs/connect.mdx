@@ -1,80 +1,77 @@
 # Connect your AI
 
-MCP lets your AI client create and update artifacts on your server. Add the connection once, then ask for an artifact in a conversation.
+Add Open Artifact as an MCP server in your AI client. Your AI can then create artifacts, read their saved state, and update them.
 
-For a local installation, find your token in `~/.config/open-artifact/config.json`. For Docker, use the `ARTIFACT_API_TOKEN` you configured.
-
-Your API token grants full owner access. Put it in your client’s private connection settings, never in an artifact, screenshot, or public issue.
-
-## Connect over HTTP
-
-In your AI client’s MCP settings, add a server with:
+## Add the server URL
 
 | Setting | Value |
 | --- | --- |
 | Name | `open-artifact` |
 | Transport | Streamable HTTP |
-| URL | `https://YOUR-SERVER/mcp` |
-| Header | `Authorization: Bearer YOUR_API_TOKEN` |
+| Local URL | `http://localhost:3000/mcp` |
+| Hosted URL | `https://YOUR-SERVER/mcp` |
 
-For a client running on the same computer as your local server, the URL is `http://localhost:3000/mcp`. A cloud-hosted client needs your public HTTPS address.
+Use the local URL when the client and server run on the same computer. A cloud-hosted client needs a public HTTPS address.
 
-Clients name these settings differently. If yours accepts a JSON configuration in this shape:
+Connect the server. Your client opens a browser sign-in page: enter your admin username and password, then approve the connection. Most clients return automatically. If your client asks for a code, copy the one-time code back into its terminal.
 
-```json
-{
-  "mcpServers": {
-    "open-artifact": {
-      "url": "https://YOUR-SERVER/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_API_TOKEN"
-      }
-    }
-  }
-}
-```
+No API key or Authorization header is needed for clients that support MCP OAuth. Names and steps differ between clients; choose HTTP and browser authentication in its MCP settings.
 
-Restart or reconnect the client if needed. You should see tools such as `create_artifact` and `get_building_skill`. This server uses a bearer token, not an OAuth login or legacy SSE transport.
-
-## Clients that launch a local MCP process
-
-Use the included stdio adapter. With the local installation, Node and the adapter are already in `~/.local/share/open-artifact/current/`. Set `command` to its `bin/node` and `args` to its `scripts/mcp-stdio.mjs`, using absolute paths.
-
-For a source checkout, use your installed Node.js 24+ as shown below. The adapter needs no npm installation of its own:
+For clients that accept this JSON format:
 
 ```json
 {
   "mcpServers": {
     "open-artifact": {
-      "command": "node",
-      "args": ["/absolute/path/open-artifact/scripts/mcp-stdio.mjs"],
-      "env": {
-        "ARTIFACT_SERVER_URL": "https://YOUR-SERVER",
-        "ARTIFACT_API_TOKEN": "YOUR_API_TOKEN"
-      }
+      "url": "http://localhost:3000/mcp"
     }
   }
 }
 ```
 
-Replace the file path with the real location on your computer. This adapter forwards requests to your server; it does not host artifacts itself.
+Reconnect if needed. You should see tools such as `create_artifact` and `get_artifact`.
 
-## Older clients: add the skill too
+## Clients that launch a local process
 
-The server already ships its building guide as MCP resources, a prompt, and the `get_building_skill` tool. Most agents can discover it automatically.
+The local installation includes a terminal connector. Sign in once:
 
-For a client that does not read MCP resources, copy the repository’s [`skills/build-artifact` folder](https://github.com/dusanstanojeviccs/open-artifact/tree/main/skills/build-artifact) into the client’s skill directory. Keep its `references/` folder alongside `SKILL.md`. The exact installation location depends on the client.
+```sh
+~/.local/bin/open-artifact login http://localhost:3000
+```
 
-Tell the agent to read the skill before building. It covers saved state, actions, assets, editable shadcn components, and tab routing. **A skill supplies instructions; it does not replace the MCP connection.** An agent without MCP needs an HTTP tool capable of calling the server’s authenticated API instead.
+Use your hosted server’s HTTPS address instead if needed. The command opens your browser. Sign in, approve the connection, and paste the one-time code into the terminal. The connector keeps its login in an owner-only file and refreshes it automatically.
+
+Then set the MCP command in your client to the absolute path of `~/.local/bin/open-artifact`, with arguments `mcp` and your server address. For example:
+
+```json
+{
+  "mcpServers": {
+    "open-artifact": {
+      "command": "/home/YOUR-USER/.local/bin/open-artifact",
+      "args": ["mcp", "http://localhost:3000"]
+    }
+  }
+}
+```
+
+On macOS, the path starts with `/Users/YOUR-USER/`. With a source checkout, use `node scripts/mcp-login.mjs SERVER-URL` to sign in and `node scripts/mcp-stdio.mjs SERVER-URL` as the MCP command. Node.js 24+ is required for a source checkout.
+
+## Disconnect a client
+
+Open **Connected clients** in the artifact library and select **Disconnect**. Access stops immediately. Changing the server’s admin login also signs out all connected clients.
+
+A connected AI has owner access to all artifacts, including their saved data and sharing controls. Only approve connections you started.
 
 ## Create your first artifact
 
 > Use Open Artifact to build a simple shared reading list. Let me add books and mark them as finished. Save changes, make it work on my phone, and give me the link.
 
-Your AI creates an artifact and returns its URL. Open it, make a change, and reload to check that the change stayed. Then try: “Make the buttons green and add a tab for finished books.”
+Open the link, make a change, and reload to check that it stayed. Then try: “Make the buttons green and add a tab for finished books.”
 
-To invite someone, ask the agent to create a share with their name, or use the viewer’s Share button. Send the link and its separate access code to that person. Everyone with access can read the entire saved state.
+To invite someone, use the artifact’s Share button or ask your AI to create a share with their name. Send them the link and its separate access code.
 
-## Check the connection
+## Troubleshooting
 
-Check the URL, the bearer header, and the server logs. Make sure the client supports the configured transport. If a cloud client cannot reach your local server, use a public deployment. Do not remove authentication to make a connection work.
+Check the URL and confirm the server is running. A local server cannot be reached by a cloud client; use a public deployment for that.
+
+For clients without browser authentication, use the terminal connector above. A static `ARTIFACT_API_TOKEN` remains available as an optional advanced setting: configure a random token of at least 32 characters on the server, then supply `Authorization: Bearer YOUR_TOKEN` in the client. Keep it private; it grants owner access.

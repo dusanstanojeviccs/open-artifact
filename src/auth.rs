@@ -30,7 +30,15 @@ pub async fn owner(app: &App, headers: &HeaderMap) -> Result<Actor> {
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "))
     {
-        if equal(bearer, &app.config.api_token) {
+        if (!app.config.api_token.is_empty() && equal(bearer, &app.config.api_token))
+            || (bearer.len() == 64
+                && app
+                    .blocking({
+                        let bearer = bearer.to_owned();
+                        move |s| s.oauth_access(&bearer)
+                    })
+                    .await?)
+        {
             return Ok(Actor::owner(&app.config.username));
         }
         return Err(Error::unauthorized());

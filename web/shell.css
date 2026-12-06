@@ -892,3 +892,65 @@ dialog.modal::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+.oauth-page > p {
+  line-height: 1.65;
+  margin: 16px 0;
+}
+.oauth-page > button {
+  margin-top: 16px;
+}
+.oauth-page > a {
+  display: inline-block;
+  margin-top: 24px;
+}
+.oauth-destination {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  margin: 24px 0;
+}
+.oauth-destination span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-bottom: 6px;
+}
+.oauth-destination code {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.oauth-actions {
+  display: flex;
+  gap: 12px;
+}
+.oauth-connection {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.library-connections {
+  font-size: 12px;
+  padding: 10px 0;
+  color: var(--muted-foreground);
+}
+.library-connections:hover {
+  color: var(--foreground);
+}
+@media (max-width: 600px) {
+  .library-connections {
+    max-width: 70px;
+    line-height: 1.3;
+  }
+}
+.oauth-actions .primary {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+}
+.oauth-actions > button {
+  flex-shrink: 0;
+}

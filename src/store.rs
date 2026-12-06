@@ -315,6 +315,7 @@ impl Store {
             .optional()?;
         if old.as_deref() != Some(fingerprint) {
             tx.execute("DELETE FROM sessions WHERE share_id IS NULL", [])?;
+            tx.execute("DELETE FROM oauth_grants", [])?;
             tx.execute(
                 "INSERT OR REPLACE INTO settings VALUES('owner_credentials',?1)",
                 [fingerprint],

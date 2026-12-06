@@ -15,13 +15,13 @@ Run as your regular user, without sudo:
 
 The installer downloads the matching GitHub release, checks its SHA-256 checksum, and installs the complete runtime. Node and all supported artifact packages are bundled. Nothing is installed from npm on your machine.
 
-It creates a random password and API token in:
+The installer asks for your admin username and password, saves them in `~/.config/open-artifact/config.json` with owner-only permissions, and starts the background service. Password input is hidden. You do not need to start a second server.
 
-```text
-~/.config/open-artifact/config.json
+Check that it is running:
+
+```sh
+~/.local/bin/open-artifact service status
 ```
-
-Only your user can read this file. Open it locally to find your login. The installer does not print your credentials.
 
 Open [http://localhost:3000](http://localhost:3000) and sign in, then [connect your AI client](/docs/connect/).
 
@@ -32,12 +32,26 @@ If `open-artifact` is not on your PATH, use `~/.local/bin/open-artifact` in the 
 | Path | Contents |
 | --- | --- |
 | `~/.local/bin/open-artifact` | Launcher and service commands |
-| `~/.config/open-artifact/config.json` | Login, API token, network, and storage settings |
+| `~/.config/open-artifact/config.json` | Admin login, network, and storage settings |
 | `~/.local/share/open-artifact/current` | Link to the active runtime |
 | `~/.local/share/open-artifact/versions/` | Installed runtime versions |
 | `~/.local/share/open-artifact/data/` | Code versions, assets, and databases |
 
-Edit the config file, then restart the service. [Configuration reference](/docs/configuration/).
+To change your login, edit `username` and `password` in the config file, then run:
+
+```sh
+~/.local/bin/open-artifact service restart
+```
+
+Changing the login signs out browser sessions and connected AI clients. [Configuration reference](/docs/configuration/).
+
+For an unattended install, provide `ARTIFACT_USERNAME` and `ARTIFACT_PASSWORD` to the **bash process**, not curl. For example, with those values already in your environment:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | env ARTIFACT_USERNAME="$ARTIFACT_USERNAME" ARTIFACT_PASSWORD="$ARTIFACT_PASSWORD" bash
+```
+
+An update keeps the existing login, even if installer environment variables contain new credentials.
 
 ## Manage the service
 
@@ -59,7 +73,7 @@ Run the install command again to update. It preserves your config and artifact d
 To install a specific release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | OPEN_ARTIFACT_VERSION=v0.1.1 bash
+curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | OPEN_ARTIFACT_VERSION=v0.1.2 bash
 ```
 
 To remove the background service:

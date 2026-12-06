@@ -21,6 +21,14 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { manageService } from "../scripts/local-service.mjs";
 
+test("installer prompts on the controlling terminal and never echoes the password", () => {
+  const result = spawnSync("python3", ["evals/installer-tty.py"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 // Release CI supplies its real archive. Regular checks build a fixture from the
 // current binary and dependencies and exercise the identical install path.
 test(
@@ -62,6 +70,9 @@ test(
       });
       for (const entry of [
         "compile.mjs",
+        "mcp-stdio.mjs",
+        "mcp-auth.mjs",
+        "mcp-login.mjs",
         "install-runtime.mjs",
         "local-service.mjs",
       ])
@@ -95,6 +106,8 @@ test(
       OPEN_ARTIFACT_CONFIG_DIR: configDir,
       OPEN_ARTIFACT_BIN_DIR: binDir,
       OPEN_ARTIFACT_NO_SERVICE: "1",
+      ARTIFACT_USERNAME: "installer-admin",
+      ARTIFACT_PASSWORD: randomBytes(20).toString("hex"),
     };
     // A minimal PATH also proves no npm/cargo is called by the installer/runtime.
     const commandDir = join(dir, "commands");
@@ -158,7 +171,7 @@ test(
     );
     let credentials, oldRuntime;
     await t.test(
-      "installs precompiled runtime with private generated credentials",
+      "installs precompiled runtime with the chosen private admin login",
       async () => {
         const r = install();
         assert.equal(r.status, 0, r.stderr + r.stdout);
@@ -167,9 +180,11 @@ test(
         );
         assert.equal(credentials.allow_outside_requests, false);
         assert.ok(credentials.password.length >= 12);
-        assert.ok(credentials.api_token.length >= 32);
+        assert.equal(credentials.username, env.ARTIFACT_USERNAME);
+        assert.equal(credentials.password, env.ARTIFACT_PASSWORD);
+        assert.equal(credentials.api_token, undefined);
         assert.ok(!r.stdout.includes(credentials.password));
-        assert.ok(!r.stdout.includes(credentials.api_token));
+
         assert.equal(
           (await stat(join(configDir, "config.json"))).mode & 0o777,
           0o600,
@@ -255,7 +270,8 @@ test(
     );
     let server,
       log = "",
-      artifact;
+      artifact,
+      cookie;
     async function start() {
       server = spawn(join(binDir, "open-artifact"), [], {
         env,
@@ -266,7 +282,19 @@ test(
       for (let i = 0; i < 100; i++) {
         if (server.exitCode !== null) throw Error(log);
         try {
-          if ((await fetch(origin + "/healthz")).ok) return;
+          if ((await fetch(origin + "/healthz")).ok) {
+            const signedIn = await fetch(origin + "/api/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                username: credentials.username,
+                password: credentials.password,
+              }),
+            });
+            assert.equal(signedIn.status, 200);
+            cookie = signedIn.headers.get("set-cookie").split(";")[0];
+            return;
+          }
         } catch {}
         await delay(100);
       }
@@ -284,7 +312,8 @@ test(
       const r = await fetch(origin + "/api/tools/" + name, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${credentials.api_token}`,
+          Cookie: cookie,
+          Origin: origin,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(args),
@@ -446,6 +475,8 @@ test("installer refuses malformed configuration without logging its contents", a
       OPEN_ARTIFACT_CONFIG_DIR: configDir,
       OPEN_ARTIFACT_BIN_DIR: join(dir, "bin"),
       OPEN_ARTIFACT_NO_SERVICE: "1",
+      ARTIFACT_USERNAME: "installer-admin",
+      ARTIFACT_PASSWORD: randomBytes(20).toString("hex"),
     },
   });
   assert.notEqual(r.status, 0);

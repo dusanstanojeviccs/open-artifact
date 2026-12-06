@@ -1,69 +1,48 @@
+import CopyCode from '../../components/CopyCode'
+import { RAILWAY_COMMAND } from '../../lib/site'
+
 # Deploy on Railway
 
-This gives your server a public HTTPS address, so your AI client and people you invite can reach it. You need a Railway account and a GitHub account. Hosting costs are billed by Railway.
+Railway gives your server a public HTTPS address. Your AI client and anyone you invite can reach it. You need a Railway account, Git, and Node.js to install the Railway CLI. Hosting is billed by Railway.
 
-## 1. Connect the repository
+## Deploy from your terminal
 
-Fork [the Open Artifact repository](https://github.com/dusanstanojeviccs/open-artifact), then create a Railway project and connect your fork as a service.
+Choose your username and replace `choose-a-long-password` with a password of at least 12 characters before running:
 
-Keep the service’s root directory at the **repository root**. Railway builds the root `Dockerfile`. The `website/` folder is a separate documentation site and belongs on Cloudflare.
+<CopyCode code={RAILWAY_COMMAND} />
 
-The first deployment may fail until you add the required variables below. That is expected; there are no default login credentials.
+`railway login` opens your browser. Select your workspace when asked. `railway init` creates the project and its production environment; the next command selects that environment.
 
-You can also create a service from the Docker Hub image `dusanstanojeviccs/open-artifact:latest` instead of connecting a fork. The remaining setup is the same.
+The commands create the service, set your admin login, attach a persistent volume, generate a domain, and deploy the repository’s Dockerfile. `railway up --detach` uploads the code and starts the build. Follow it with `railway logs --build`, or open `railway open` to see the deployment in the dashboard.
 
-## 2. Add a data volume
+Once the deployment is ready, open the HTTPS address printed by `railway domain` and sign in. The server reads Railway’s public domain automatically. You do not need a host, data-directory, or API-token setting.
 
-Add a volume to the service and set its mount path to:
+Then [connect your AI](/docs/connect/) with that address plus `/mcp`.
 
-```text
-/data
-```
+## Set up from the dashboard
 
-This is essential. It keeps your apps and their data when the container is replaced. Without a volume, a redeploy loses them.
+Create a project from [the repository](https://github.com/dusanstanojeviccs/open-artifact), or your fork. Keep the root directory at the repository root so Railway builds `Dockerfile`.
 
-Use **one replica**. Local SQLite databases and assets are not shared across replicas. You do not need a separate database service.
+1. Set `ARTIFACT_USERNAME` and `ARTIFACT_PASSWORD` in the service’s Variables tab.
+2. Add a volume mounted at `/data`.
+3. Generate a public domain in Settings → Networking, with target port `3000`.
+4. Deploy the changes, then open the domain and sign in.
 
-## 3. Add your login and token
+The first deployment may fail before you add the login. Once configured, redeploy it. Keep one replica: artifacts use local SQLite databases and files. You do not need a separate database service.
 
-In the service’s Variables tab, add:
+For a custom domain, follow Railway’s DNS instructions and set `PUBLIC_URL` to that exact HTTPS origin. Railway’s generated domain needs no extra setting.
 
-| Variable | What to enter |
-| --- | --- |
-| `ARTIFACT_USERNAME` | Your preferred login name |
-| `ARTIFACT_PASSWORD` | A unique password with at least 12 characters |
-| `ARTIFACT_API_TOKEN` | A random secret with at least 32 characters |
-| `PUBLIC_URL` | Your service’s exact HTTPS origin |
+## Keep your work
 
-Generate the API token with a password manager or `openssl rand -hex 32`. The Docker image enables `ALLOW_OUTSIDE_REQUESTS=true` (binding to `0.0.0.0`) and sets `DATA_DIR=/data`, and uses Railway’s supplied `PORT`.
+The `/data` volume keeps code, assets, and saved state through deployments. Do not remove it when updating. Set up volume backups and watch disk usage.
 
-## 4. Set the public address
+Before sharing your server, create an artifact that saves a value. Change that value, redeploy, and check that it is still there.
 
-In **Settings → Networking → Public Networking**, generate a domain. Set `PUBLIC_URL` to `https://` followed by that hostname, with no path or trailing slash, then redeploy.
+## Troubleshooting
 
-If Railway needs a successful initial deployment before generating a domain, temporarily use `PUBLIC_URL=https://setup.invalid`. Once the service is running, generate its domain, replace that value with the real origin, and redeploy before using it.
+- **Server exits:** check the username and password. The password needs at least 12 characters.
+- **Origin error:** open the generated Railway domain. With a custom domain, make sure `PUBLIC_URL` matches it exactly.
+- **Data disappears:** confirm the volume is attached at `/data` and you have one replica.
+- **AI cannot connect:** use the HTTPS address followed by `/mcp`, then sign in through the browser.
 
-For a custom domain, add it to the service, follow Railway’s DNS instructions, wait for HTTPS to become available, and update `PUBLIC_URL` again.
-
-## 5. Check it works
-
-Open the public domain and sign in. An empty artifact library means you are ready.
-
-The repository’s `railway.toml` configures the `/healthz` check, restart behavior, and one replica. You do not need a custom start command.
-
-Now [connect your AI](/docs/connect/) using your public address plus `/mcp`, for example `https://your-service.up.railway.app/mcp`.
-
-## 6. Check persistence before inviting anyone
-
-Ask your AI to create a small app that saves a value. Change that value, redeploy the service, and open the app again. The saved value should still be there.
-
-Set up volume backups and watch disk usage. Code versions and assets are kept until you manage the storage. To make a filesystem backup, stop writes and copy the entire `/data` directory, including SQLite WAL files. A service with a volume can have a brief interruption during deployment.
-
-## Troubleshoot a deployment
-
-- **The server exits immediately:** check that all four required variables are present and long enough.
-- **A request says the origin is wrong:** check `PUBLIC_URL` against the exact browser address, including `https://`.
-- **Data disappears after deploy:** check that the volume is attached to this service at `/data`.
-- **Your AI cannot connect:** confirm it supports Streamable HTTP with a bearer header. Otherwise use the [stdio adapter](/docs/connect/#clients-that-launch-a-local-mcp-process).
-
-See Railway’s official [Dockerfile guide](https://docs.railway.com/builds/dockerfiles), [volume guide](https://docs.railway.com/volumes), and [public networking guide](https://docs.railway.com/networking/public-networking) for platform settings.
+See Railway’s [CLI](https://docs.railway.com/cli), [volumes](https://docs.railway.com/volumes), and [public networking](https://docs.railway.com/networking/public-networking) guides for platform settings.

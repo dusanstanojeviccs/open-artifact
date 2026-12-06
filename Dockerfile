@@ -34,7 +34,7 @@ WORKDIR /app
 COPY --from=frontend /app/node_modules ./node_modules
 COPY --from=frontend /app/package.json /app/package-lock.json ./
 COPY --from=frontend /app/dist ./dist
-COPY --from=frontend /app/scripts/compile.mjs /app/scripts/mcp-stdio.mjs ./scripts/
+COPY --from=frontend /app/scripts/compile.mjs /app/scripts/mcp-stdio.mjs /app/scripts/mcp-auth.mjs /app/scripts/mcp-login.mjs ./scripts/
 COPY --from=frontend /app/web ./web
 COPY --from=frontend /app/ui ./ui
 COPY --from=backend /app/open-artifact /usr/local/bin/open-artifact

@@ -3,34 +3,21 @@ import { DOCKER_COMMAND } from '../../lib/site'
 
 # Run with Docker
 
-Run the published image from `dusanstanojeviccs/open-artifact` on Docker Hub. You need Docker; you do not need to clone or build the project.
+Run the image from `dusanstanojeviccs/open-artifact` on Docker Hub. You need Docker; you do not need to clone or build the project.
 
 React, Tailwind, shadcn, Node, and the compiler are inside the image. Creating an artifact never installs packages.
 
-## 1. Choose your login
+The first Docker Hub publication is pending. Until the image is available, clone the repository and run `docker build -t dusanstanojeviccs/open-artifact:latest .` before the command below.
 
-Create a file called `.env`:
+## Start the server
 
-```dotenv
-ARTIFACT_USERNAME=admin
-ARTIFACT_PASSWORD=YOUR_UNIQUE_PASSWORD_AT_LEAST_12_CHARACTERS
-ARTIFACT_API_TOKEN=YOUR_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS
-PUBLIC_URL=http://localhost:3000
-```
-
-Replace the password and token. Generate a token with `openssl rand -hex 32`, or use your password manager. The token grants owner access. Keep this file private and out of Git:
-
-```sh
-chmod 600 .env
-```
-
-## 2. Start the server
+Choose your username and replace `choose-a-long-password` with a password of at least 12 characters. Those are the only settings you need:
 
 <CopyCode code={DOCKER_COMMAND} />
 
 Open [http://localhost:3000](http://localhost:3000) and sign in. Then [connect your AI client](/docs/connect/).
 
-The named volume keeps your artifacts when the container is replaced. The port mapping exposes the server only on your computer. Use the same browser address as `PUBLIC_URL`.
+The named volume keeps your artifacts when the container is replaced. The port mapping exposes the server only on your computer. Use `localhost:3000` as the browser address.
 
 The image defaults to `ALLOW_OUTSIDE_REQUESTS=true` so traffic can cross the Docker network. To share online, put it behind HTTPS and set `PUBLIC_URL` to that exact origin. [Railway provides HTTPS and persistent volumes](/docs/railway/).
 
@@ -51,7 +38,7 @@ docker rm open-artifact
 # Run the start command above again.
 ```
 
-For a fixed version, use a release tag such as `:0.1.1` or a verified image digest instead of `:latest`.
+For a fixed version, use a release tag such as `:0.1.2` or a verified image digest instead of `:latest`.
 
 ## Verify the image signature
 
@@ -60,7 +47,7 @@ The Docker release workflow signs the image digest with [Cosign](https://docs.si
 After installing Cosign, verify a release before running it. Replace the version with the release you want:
 
 ```sh
-VERSION=0.1.1
+VERSION=0.1.2
 cosign verify "dusanstanojeviccs/open-artifact:$VERSION" \
   --certificate-identity "https://github.com/dusanstanojeviccs/open-artifact/.github/workflows/publish.yml@refs/tags/v$VERSION" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
