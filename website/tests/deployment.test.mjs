@@ -52,69 +52,24 @@ test("Cloudflare project setup creates only a missing project", () => {
   assert.match(denied.error, /permissions/);
   assert.equal(denied.calls.length, 1);
 });
-test("Cloudflare domain setup preserves existing DNS and requires an active zone", () => {
-  const pending = run("domain", [
-    {
-      status: 200,
-      result: [
-        {
-          name: "openartifact.sh",
-          status: "pending",
-          name_servers: ["ns.example"],
-        },
-      ],
-    },
+test("Cloudflare attaches the Pages hostname without needing DNS permissions", () => {
+  const existing = run("domain", [
+    { status: 200, result: [{ name: "openartifact.sh", status: "active" }] },
   ]);
-  assert.match(pending.error, /nameservers/);
-  assert.equal(pending.calls.length, 1);
-  const wrongAccount = run("domain", [
-    {
-      status: 200,
-      result: [
-        {
-          name: "openartifact.sh",
-          status: "active",
-          account: { id: "different-account" },
-        },
-      ],
-    },
-  ]);
-  assert.match(wrongAccount.error, /different account/);
-  assert.equal(wrongAccount.calls.length, 1);
-  const active = {
-    status: 200,
-    result: [{ id: "zone-id", name: "openartifact.sh", status: "active" }],
-  };
-  const foreign = run("domain", [
-    active,
-    { status: 200, result: [{ name: "openartifact.sh" }] },
-    { status: 200, result: [{ type: "A", content: "192.0.2.1" }] },
-  ]);
-  assert.match(foreign.error, /points elsewhere/);
-  assert.ok(foreign.calls.every((c) => c.method === "GET"));
-  const configured = run("domain", [
-    active,
-    { status: 200, result: [{ name: "openartifact.sh" }] },
-    {
-      status: 200,
-      result: [{ type: "CNAME", content: "open-artifact-website.pages.dev" }],
-    },
-  ]);
-  assert.equal(configured.error, undefined);
-  assert.ok(configured.calls.every((c) => c.method === "GET"));
+  assert.equal(existing.error, undefined);
+  assert.equal(existing.calls.length, 1);
   const added = run("domain", [
-    active,
     { status: 200, result: [] },
-    { status: 200, result: {} },
-    { status: 200, result: [] },
-    { status: 200, result: {} },
+    { status: 200, result: { name: "openartifact.sh", status: "pending" } },
   ]);
   assert.equal(added.error, undefined);
-  assert.deepEqual(added.calls.at(-1).body, {
-    type: "CNAME",
-    name: "openartifact.sh",
-    content: "open-artifact-website.pages.dev",
-    proxied: true,
-    ttl: 1,
-  });
+  assert.deepEqual(added.calls[1].body, { name: "openartifact.sh" });
+  assert.equal(added.calls[1].method, "POST");
+  assert.ok(
+    added.calls.every((c) =>
+      c.path.endsWith("/pages/projects/open-artifact-website/domains"),
+    ),
+  );
+  const denied = run("domain", [{ status: 403 }]);
+  assert.match(denied.error, /Pages Edit/);
 });

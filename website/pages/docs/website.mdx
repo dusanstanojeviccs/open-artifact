@@ -29,10 +29,10 @@ Stop the development server before starting the preview on the same port. `PORT=
 
 The `Website build and Cloudflare deploy` GitHub Action builds the static site and runs its browser tests. A successful push to `main` deploys the tested output to Cloudflare Pages. Pull requests run the same checks without deployment credentials.
 
-1. In GitHub **Settings → Secrets and variables → Actions**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Account → Cloudflare Pages → Edit, plus Zone → Zone → Read and Zone → DNS → Edit for `openartifact.sh`.
+1. In GitHub **Settings → Secrets and variables → Actions**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs Account → Cloudflare Pages → Edit.
 2. Add `openartifact.sh` as a zone in that Cloudflare account and point the domain’s nameservers to Cloudflare.
 3. Push your website changes to `main`. The workflow creates the `open-artifact-website` Pages project if needed and uploads `website/out` using Wrangler.
-4. It attaches `openartifact.sh` and creates its DNS record if missing. If the domain points to another service, it reports that conflict and keeps the existing DNS. The Pages URL remains available even if domain setup needs attention.
+4. It attaches `openartifact.sh` to the Pages project. Configure its DNS in Cloudflare to point to `open-artifact-website.pages.dev`; the workflow does not need DNS permissions. Both the DNS record and Pages association are required. The Pages URL remains available while HTTPS validation finishes.
 
 The workflow is `.github/workflows/website.yml`; the Pages configuration is `website/wrangler.toml`. The deployed website is only static files. Do not run `next start` or use the root Dockerfile for it. The canonical URLs, sitemap, and social metadata already use `openartifact.sh`.
 
