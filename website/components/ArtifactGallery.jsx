@@ -120,9 +120,6 @@ export default function ArtifactGallery() {
           View screenshot <span aria-hidden="true">↗</span>
         </a>
       </div>
-      <p className="capture-note mono">
-        Screenshots from apps running on Open Artifact. Sample content.
-      </p>
     </section>
   );
 }

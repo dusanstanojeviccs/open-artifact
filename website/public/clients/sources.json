@@ -1,22 +1,38 @@
 {
   "claude": {
-    "source": "https://claude.com/",
-    "asset": "Official Claude wordmark SVG",
-    "owner": "Anthropic"
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/claude-color.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "claude-color.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
   },
-  "codex": {
-    "source": "https://developers.openai.com/codex/",
-    "asset": "Official OpenAI mark, displayed with the Codex product name",
-    "owner": "OpenAI"
+  "chatgpt": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/openai.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "openai.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
   },
-  "cursor": {
-    "source": "https://cursor.com/brand",
-    "asset": "LOCKUP_HORIZONTAL_2D_DARK.svg from the official brand asset archive",
-    "owner": "Anysphere"
+  "deepseek": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/deepseek-color.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "deepseek-color.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
   },
-  "opencode": {
-    "source": "https://opencode.ai/brand",
-    "asset": "opencode-wordmark-simple-dark.svg",
-    "owner": "OpenCode"
+  "kimi": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/kimi.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "kimi.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
+  },
+  "qwen": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/qwen-color.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "qwen-color.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
+  },
+  "gemini": {
+    "source": "https://raw.githubusercontent.com/lobehub/lobe-icons/5034719d101444e1e5931831bdc1a858c9111f8a/packages/static-svg/icons/gemini-color.svg",
+    "collection": "Lobe Icons (MIT)",
+    "asset": "gemini-color.svg",
+    "modification": "Monochrome currentColor rendered in #f2f2ef for the dark background."
   }
 }

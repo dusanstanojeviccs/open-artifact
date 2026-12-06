@@ -1,36 +1,61 @@
+import { useState } from "react";
+
+const models = [
+  ["claude", "Claude"],
+  ["chatgpt", "ChatGPT"],
+  ["deepseek", "DeepSeek"],
+  ["kimi", "Kimi"],
+  ["qwen", "Qwen"],
+  ["gemini", "Gemini"],
+];
+
 export default function ClientLogos() {
+  const [paused, setPaused] = useState(false);
   return (
-    <section className="client-section section-pad" aria-label="AI clients">
-      <div className="client-caption">
-        <span>AI clients</span>
-        <a href="/docs/connect/">
-          MCP connection settings <span aria-hidden="true">↗</span>
-        </a>
+    <section className="model-section" aria-label="Models">
+      <div className="model-viewport">
+        <div className={`model-track${paused ? " is-paused" : ""}`}>
+          {[false, true].map((duplicate) => (
+            <ul
+              className="model-logos"
+              key={String(duplicate)}
+              aria-hidden={duplicate || undefined}
+            >
+              {models.map(([id, name]) => (
+                <li key={id}>
+                  <img
+                    src={`/clients/${id}.svg`}
+                    width="32"
+                    height="32"
+                    alt=""
+                  />
+                  <span>{name}</span>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
       </div>
-      <div className="client-logos">
-        <a href="https://claude.com/" aria-label="Claude">
-          <img src="/clients/claude.svg" width="124" height="28" alt="Claude" />
-        </a>
-        <a
-          href="https://openai.com/codex/"
-          aria-label="Codex"
-          className="codex-logo"
+      <button
+        className="model-motion"
+        onClick={() => setPaused(!paused)}
+        aria-label={paused ? "Resume model carousel" : "Pause model carousel"}
+        title={paused ? "Resume animation" : "Pause animation"}
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="currentColor"
+          aria-hidden="true"
         >
-          <img src="/clients/codex.svg" width="29" height="29" alt="" />
-          <span>Codex</span>
-        </a>
-        <a href="https://cursor.com/" aria-label="Cursor">
-          <img src="/clients/cursor.svg" width="128" height="31" alt="Cursor" />
-        </a>
-        <a href="https://opencode.ai/" aria-label="OpenCode">
-          <img
-            src="/clients/opencode.svg"
-            width="133"
-            height="24"
-            alt="OpenCode"
-          />
-        </a>
-      </div>
+          {paused ? (
+            <path d="m4 2 6 4-6 4Z" />
+          ) : (
+            <path d="M3 2h2v8H3zm4 0h2v8H7z" />
+          )}
+        </svg>
+      </button>
     </section>
   );
 }

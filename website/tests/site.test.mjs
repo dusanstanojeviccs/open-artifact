@@ -135,14 +135,25 @@ test(
       );
 
       await t.test(
-        "actual artifact screenshots, brand, client logos and keyboard navigation",
+        "actual artifact screenshots, brand, model logos and keyboard navigation",
         async () => {
           await visit("/");
           await expect(page.locator(".brand img").first()).toHaveAttribute(
             "src",
             "/brand/openartifact.svg",
           );
-          assert.equal(await page.locator(".client-logos a").count(), 4);
+          assert.deepEqual(
+            await page
+              .locator(".model-logos:not([aria-hidden]) li")
+              .allTextContents(),
+            ["Claude", "ChatGPT", "DeepSeek", "Kimi", "Qwen", "Gemini"],
+          );
+          await expect(
+            page.locator(".model-section + .setup-section"),
+          ).toHaveCount(1);
+          await expect(
+            page.locator(".details-section, .capture-note, .client-caption"),
+          ).toHaveCount(0);
           await expect(page.locator(".why-section")).toContainText(
             "I like artifacts in Claude Code",
           );
@@ -243,7 +254,7 @@ test(
             samples[2].id,
           );
           const linkedImages = await page
-            .locator(".brand img, .client-logos img")
+            .locator(".brand img, .model-logos img")
             .evaluateAll((xs) =>
               xs.map((x) => ({
                 loaded: x.complete && x.naturalWidth > 0,
@@ -255,6 +266,62 @@ test(
             JSON.stringify(linkedImages),
           );
           await page.setViewportSize({ width: 1440, height: 1000 });
+        },
+      );
+
+      await t.test(
+        "model carousel loops, pauses with the keyboard and respects reduced motion",
+        async () => {
+          await visit("/");
+          const track = page.locator(".model-track");
+          const transform = () =>
+            track.evaluate((el) => getComputedStyle(el).transform);
+          const start = await transform();
+          await delay(150);
+          assert.notEqual(
+            await transform(),
+            start,
+            "carousel moves by default",
+          );
+          await page
+            .getByRole("button", { name: "Pause model carousel" })
+            .focus();
+          await page.keyboard.press("Enter");
+          await expect(track).toHaveCSS("animation-play-state", "paused");
+          const stopped = await transform();
+          await delay(150);
+          assert.equal(await transform(), stopped);
+          await page.keyboard.press("Enter");
+          await expect(track).toHaveCSS("animation-play-state", "running");
+          // Both halves have the same size, so translating half the track
+          // returns to the same visual position without a gap or a jump.
+          const widths = await page
+            .locator(".model-logos")
+            .evaluateAll((els) =>
+              els.map((el) => el.getBoundingClientRect().width),
+            );
+          assert.equal(widths[0], widths[1]);
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await expect(track).toHaveCSS("animation-name", "none");
+          await expect(page.locator(".model-logos[aria-hidden]")).toBeHidden();
+          await expect(
+            page.getByRole("button", { name: "Pause model carousel" }),
+          ).toBeHidden();
+          for (const width of [375, 768, 1280, 1920]) {
+            await page.setViewportSize({ width, height: 1000 });
+            for (const logo of await page
+              .locator(".model-logos:not([aria-hidden]) li")
+              .all()) {
+              const box = await logo.boundingBox();
+              assert.ok(
+                box.x >= 0 && box.x + box.width <= width,
+                "Every model fits without animation",
+              );
+            }
+          }
+          await page.emulateMedia({ reducedMotion: "no-preference" });
+          await page.setViewportSize({ width: 1440, height: 1000 });
+          await page.goto(origin);
         },
       );
 

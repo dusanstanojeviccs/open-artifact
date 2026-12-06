@@ -140,7 +140,6 @@
   align-items: baseline;
   gap: 25px;
   padding: 13px 0 24px;
-  border-bottom: 1px solid var(--line);
   font-size: 12px;
   line-height: 1.6;
   color: #aab1be;
@@ -157,71 +156,123 @@
 .coverflow-description a span {
   margin-left: 9px;
 }
-.capture-note {
-  color: #aeb6c4;
-  font-size: 11px;
-  padding-top: 14px;
-  line-height: 1.7;
-}
-.client-section {
-  border-top: 1px solid var(--line);
-  padding-top: 30px;
-  padding-bottom: 33px;
-}
-.client-caption {
+.model-section {
+  position: relative;
   display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  font-size: 12px;
-  color: #bcc2cc;
-}
-.client-caption > a {
-  font-size: 11px;
-  color: #a5adba;
-}
-.client-caption > a:hover {
-  color: white;
-}
-.client-caption > a > span {
-  margin-left: 7px;
-}
-.client-logos {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
   align-items: center;
-  margin-top: 27px;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding: 28px 30px 28px 0;
 }
-.client-logos > a {
+.model-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 44px,
+    black calc(100% - 44px),
+    transparent
+  );
+}
+.model-track {
+  display: flex;
+  width: max-content;
+  animation: model-scroll 42s linear infinite;
+}
+.model-track.is-paused {
+  animation-play-state: paused;
+}
+.model-logos {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.model-logos li {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 49px;
-  border-right: 1px solid var(--line);
+  gap: 11px;
+  width: 194px;
+  min-height: 48px;
+  font-size: 23px;
+  font-weight: 500;
+  letter-spacing: -0.65px;
+  white-space: nowrap;
 }
-.client-logos > a:first-child {
-  justify-content: flex-start;
-}
-.client-logos > a:last-child {
-  border-right: 0;
-  justify-content: flex-end;
-}
-.client-logos img {
+.model-logos img {
   display: block;
-  max-width: 100%;
-  height: auto;
+  width: 32px;
+  height: 32px;
   object-fit: contain;
 }
-.codex-logo {
-  gap: 9px;
-  font-size: 25px;
-  letter-spacing: -0.7px;
-  font-weight: 500;
-  color: #f4f0e8 !important;
+.model-motion {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: #b2b9c5;
 }
-.codex-logo > img {
-  width: 29px;
-  height: 29px;
+.model-motion:hover {
+  border-color: #68707b;
 }
+@keyframes model-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 600px) {
+  .model-section {
+    padding: 22px 18px 22px 0;
+    gap: 8px;
+  }
+  .model-logos li {
+    width: 166px;
+    font-size: 21px;
+  }
+  .model-logos img {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-section {
+    padding: 24px;
+  }
+  .model-viewport {
+    mask-image: none;
+  }
+  .model-track {
+    width: 100%;
+    animation: none;
+  }
+  .model-logos {
+    width: 100%;
+    flex-wrap: wrap;
+    row-gap: 12px;
+  }
+  .model-logos li {
+    width: 33.333%;
+  }
+  .model-logos[aria-hidden],
+  .model-motion {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) and (max-width: 600px) {
+  .model-logos li {
+    width: 50%;
+    font-size: 18px;
+  }
+}
+
 .why-section {
   display: grid;
   grid-template-columns: 1fr 1.2fr;
@@ -277,15 +328,6 @@
   }
   .maker-note p {
     font-size: 14px;
-  }
-  .client-logos img {
-    max-width: 115px;
-  }
-  .codex-logo {
-    font-size: 23px;
-  }
-  .client-logos .codex-logo img {
-    width: 25px;
   }
 }
 @media (max-width: 600px) {
@@ -362,41 +404,6 @@
   .coverflow-description a {
     display: inline-block;
     padding-block: 12px 0;
-  }
-  .capture-note {
-    font-size: 10px;
-  }
-  .client-section {
-    padding-block: 26px;
-  }
-  .client-caption {
-    font-size: 12px;
-  }
-  .client-caption > a {
-    font-size: 10px;
-  }
-  .client-logos {
-    grid-template-columns: 1fr 1fr;
-    margin-top: 18px;
-    gap: 16px 0;
-  }
-  .client-logos > a,
-  .client-logos > a:first-child,
-  .client-logos > a:last-child {
-    justify-content: center;
-    min-height: 45px;
-  }
-  .client-logos > a:nth-child(2) {
-    border-right: 0;
-  }
-  .client-logos > a:nth-child(3) {
-    border-right: 1px solid var(--line);
-  }
-  .client-logos img {
-    max-width: 110px;
-  }
-  .codex-logo {
-    font-size: 24px;
   }
   .why-section {
     grid-template-columns: 1fr;
