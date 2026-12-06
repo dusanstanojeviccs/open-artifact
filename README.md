@@ -54,8 +54,11 @@ Open **http://localhost:3000**. Docker accepts connections through its network; 
 CLI flags override environment variables, which override a JSON config file. Configure outside access, data location, login, API token, and size limits. Code, assets, and each artifact’s SQLite database live under the data directory. Defaults: 256 MiB per artifact, 16 MiB per asset.
 
 ```sh
-open-artifact --config ~/.config/open-artifact/config.json --port 3001
 open-artifact service status
+# Stop the background service before running in the foreground:
+open-artifact service stop
+open-artifact --config ~/.config/open-artifact/config.json \
+  --port 3001 --public-url http://localhost:3001
 ```
 
 [All settings and examples](https://openartifact.sh/docs/configuration/)
