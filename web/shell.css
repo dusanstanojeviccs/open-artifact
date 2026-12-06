@@ -43,7 +43,8 @@ button:disabled {
   cursor: default;
 }
 button[data-slot="button"] {
-  transition-property: background-color, border-color, color, box-shadow;
+  /* Text must change with the page background when switching themes. */
+  transition-property: background-color, border-color, box-shadow;
 }
 a:focus-visible,
 select:focus-visible {

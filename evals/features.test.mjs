@@ -714,6 +714,18 @@ test(
             path: `evals/results/presentation-${width}.png`,
             fullPage: true,
           });
+          await frame
+            .getByRole("button", { name: "Previous slide", exact: true })
+            .click();
+          await expect(
+            frame.getByRole("heading", { name: "Project review", exact: true }),
+          ).toBeVisible();
+          await frame
+            .getByRole("button", { name: "Next slide", exact: true })
+            .click();
+          await expect(
+            frame.getByRole("heading", { name: "What changed", exact: true }),
+          ).toBeVisible();
         }
         assert.deepEqual(errors, []);
       },
