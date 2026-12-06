@@ -53,27 +53,28 @@ async function runCase(browser, flow) {
     page.setDefaultNavigationTimeout(7000);
     const record = (value) => {
       const message = clean(value);
-      if (result.errors.length < 10 && !result.errors.includes(message))
+      // Browser diagnostics for the blocked WebRTC directive and Playwright's
+      // empty screenshot-sync stylesheet ("body {}") can arrive on either event.
+      if (
+        message ===
+          "Unrecognized Content-Security-Policy directive 'webrtc'." ||
+        (message.includes("style-src") &&
+          message.includes(
+            "sha256-YjaKGiklmzC6wjXA513HAMmzus8VE61XCOT+SmwNZWA=",
+          ))
+      ) {
+        if (!result.browser_notes.includes(message))
+          result.browser_notes.push(message);
+      } else if (
+        result.errors.length < 10 &&
+        !result.errors.includes(message)
+      ) {
         result.errors.push(message);
+      }
     };
     page.on("pageerror", (e) => record(e.message));
     page.on("console", (m) => {
-      if (m.type() !== "error") return;
-      // Chromium versions without CSP webrtc support log this diagnostic for
-      // every sandbox frame. The runtime also disables the constructors.
-      if (
-        m.text() ===
-          "Unrecognized Content-Security-Policy directive 'webrtc'." ||
-        // Firefox reports the host CSP blocking Playwright's empty "body {}"
-        // animation-sync style during capture. Keep it in browser diagnostics.
-        (m.text().includes("style-src") &&
-          m
-            .text()
-            .includes("sha256-YjaKGiklmzC6wjXA513HAMmzus8VE61XCOT+SmwNZWA="))
-      ) {
-        if (!result.browser_notes.includes(m.text()))
-          result.browser_notes.push(m.text());
-      } else record(m.text());
+      if (m.type() === "error") record(m.text());
     });
     const frame = page.frameLocator("iframe[sandbox]");
     async function ready() {
