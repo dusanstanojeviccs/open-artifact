@@ -21,7 +21,18 @@ async function api(path, body) {
     );
   return result.result;
 }
-if (!(await resolveCname(name).catch(() => [])).includes(target)) {
+// Cloudflare flattens proxied CNAMEs. A matching installer proves the custom
+// hostname is already serving this Pages project, even without zone access.
+async function servesInstaller() {
+  const options = { redirect: "error", signal: AbortSignal.timeout(10000) };
+  const responses = await Promise.all([name, target].map((host) =>
+    fetch(`https://${host}/install.sh`, options)));
+  if (!responses.every((response) => response.ok)) return false;
+  const [custom, pages] = await Promise.all(responses.map((response) => response.text()));
+  return custom.startsWith("#!/usr/bin/env bash") && custom === pages;
+}
+if (!(await resolveCname(name).catch(() => [])).includes(target) &&
+    !(await servesInstaller().catch(() => false))) {
   const [zone] = await api("zones?name=openartifact.sh");
   if (!zone)
     throw Error("Cannot access the openartifact.sh zone to create " + name);
