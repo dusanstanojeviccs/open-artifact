@@ -25,12 +25,14 @@ Connect through MCP from Claude, Codex, Cursor, OpenCode, or another compatible 
 **Local install — Linux and macOS**
 
 ```sh
-curl -fsSL https://openartifact.sh/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | bash
 ```
 
 Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It generates your login and API token in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
 
 **Docker**
+
+The first Docker Hub image is not published yet; registry credentials still need to be configured. To try the current checkout now, run `docker build -t dusanstanojeviccs/open-artifact:latest .`, then use the command below.
 
 Create a private `.env` file with `ARTIFACT_USERNAME`, `ARTIFACT_PASSWORD` (at least 12 characters), `ARTIFACT_API_TOKEN` (a random secret of at least 32 characters), and `PUBLIC_URL=http://localhost:3000`. Then run:
 
