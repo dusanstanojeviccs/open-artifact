@@ -107,7 +107,7 @@ Artifacts have separate files and databases. Frontends use sandboxed iframes; ac
 
 The contributing guide covers local development, tests, and pull requests. Bugs and feature requests are tracked on GitHub.
 
-[Contributing](https://openartifact.sh/docs/contributing/) · [Open an issue](https://github.com/dusanstanojeviccs/open-artifact/issues/new/choose) · [Website development & Cloudflare](https://openartifact.sh/docs/website/)
+[Contributing](https://openartifact.sh/docs/contributing/) · [Open an issue](https://github.com/dusanstanojeviccs/open-artifact/issues/new/choose)
 
 Run `npm run check` for the server checks. In `website/`, run `npm ci`, `npm run build`, and `npm run preview` to open the compiled site at **http://localhost:3100**.
 

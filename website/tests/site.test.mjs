@@ -25,7 +25,6 @@ const paths = [
   "/docs/how-it-works/",
   "/docs/contributing/",
   "/docs/issues/",
-  "/docs/website/",
 ];
 
 test(
