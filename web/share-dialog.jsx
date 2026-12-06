@@ -363,6 +363,100 @@ export default function ShareDialog({ id, data, portal, onClose }) {
               </Alert>
             )}
             <TabsContent value="share">
+              <section
+                className="share-access"
+                aria-labelledby="share-access-title"
+              >
+                <h3 id="share-access-title">Link access</h3>
+                <div className="share-access-row">
+                  <span className="share-avatar" aria-hidden="true">
+                    {access.mode === "public" ? (
+                      <Globe />
+                    ) : active.length ? (
+                      <Users />
+                    ) : (
+                      <LockKeyhole />
+                    )}
+                  </span>
+                  <div>
+                    <div className="share-access-options">
+                      <span className="share-select">
+                        <select
+                          ref={accessSelect}
+                          aria-labelledby="share-access-title"
+                          disabled={busy || shares === null}
+                          value={access.mode}
+                          onChange={(e) => changeAccess(e.target.value)}
+                        >
+                          <option value="private">Only you</option>
+                          <option value="invited">People you add</option>
+                          <option value="public">Public link</option>
+                        </select>
+                        <ChevronDown aria-hidden="true" />
+                      </span>
+                      {access.mode === "public" && (
+                        <Permission
+                          label="Public link permission"
+                          disabled={busy}
+                          value={access.can_edit}
+                          onChange={(value) => changeAccess("public", value)}
+                        />
+                      )}
+                    </div>
+                    <p>
+                      {access.mode === "public"
+                        ? "Anyone with the link can see the saved data."
+                        : active.length
+                          ? "Use the menu beside a person’s name to get their invitation."
+                          : "Only your account can open the owner link."}
+                    </p>
+                  </div>
+                </div>
+              </section>
+              {confirm && (
+                <div className="share-confirm" role="alert">
+                  <strong>
+                    {confirm.kind === "public"
+                      ? "Enable a public link?"
+                      : confirm.kind === "all"
+                        ? "Remove everyone’s access?"
+                        : confirm.kind === "rotate"
+                          ? `Replace the code for ${confirm.share.name}?`
+                          : `Remove ${confirm.share.name}?`}
+                  </strong>
+                  <p>
+                    {confirm.kind === "public"
+                      ? "Anyone who gets the link can view this artifact and its saved data without signing in."
+                      : confirm.kind === "rotate"
+                        ? "Their old code will stop working and they’ll need to sign in again."
+                        : "Existing links, codes and signed-in sessions will stop working."}
+                  </p>
+                  <div>
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => setConfirm(null)}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant={
+                        confirm.kind === "rotate" || confirm.kind === "public"
+                          ? "default"
+                          : "destructive"
+                      }
+                      disabled={busy}
+                      onClick={confirmChange}
+                    >
+                      {confirm.kind === "public"
+                        ? "Enable link sharing"
+                        : confirm.kind === "rotate"
+                          ? "Replace code"
+                          : "Remove access"}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <form className="share-add" onSubmit={add}>
                 <Label htmlFor="share-names" className="share-invite-label">
                   Add people
@@ -379,8 +473,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   disabled={busy || shares === null}
                 />
                 <p id="share-invite-help" className="share-hint">
-                  Create an invitation, then send its link and access code to
-                  the person.
+                  Send each person their invitation link and code.
                 </p>
                 {names.trim() && (
                   <div className="share-add-controls">
@@ -543,101 +636,6 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   ))
                 )}
               </section>
-              <section
-                className="share-access"
-                aria-labelledby="share-access-title"
-              >
-                <h3 id="share-access-title">General access</h3>
-                <div className="share-access-row">
-                  <span className="share-avatar" aria-hidden="true">
-                    {access.mode === "public" ? (
-                      <Globe />
-                    ) : active.length ? (
-                      <Users />
-                    ) : (
-                      <LockKeyhole />
-                    )}
-                  </span>
-                  <div>
-                    <span className="share-select">
-                      <select
-                        ref={accessSelect}
-                        aria-label="General access"
-                        disabled={busy || shares === null}
-                        value={access.mode}
-                        onChange={(e) => changeAccess(e.target.value)}
-                      >
-                        <option value="private">Only you</option>
-                        <option value="invited">People you add</option>
-                        <option value="public">Anyone with the link</option>
-                      </select>
-                      <ChevronDown aria-hidden="true" />
-                    </span>
-                    <p>
-                      {access.mode === "public"
-                        ? "Anyone with this link can open the artifact and see its saved data. No code needed."
-                        : active.length
-                          ? "Use the menu beside a person’s name to get their invitation."
-                          : "Add someone above to give them access."}
-                    </p>
-                  </div>
-                </div>
-                {access.mode === "public" && (
-                  <div className="share-public-permission">
-                    <span>Link permissions</span>
-                    <Permission
-                      label="Public link permission"
-                      disabled={busy}
-                      value={access.can_edit}
-                      onChange={(value) => changeAccess("public", value)}
-                    />
-                  </div>
-                )}
-              </section>
-              {confirm && (
-                <div className="share-confirm" role="alert">
-                  <strong>
-                    {confirm.kind === "public"
-                      ? "Allow anyone with the link?"
-                      : confirm.kind === "all"
-                        ? "Remove everyone’s access?"
-                        : confirm.kind === "rotate"
-                          ? `Replace the code for ${confirm.share.name}?`
-                          : `Remove ${confirm.share.name}?`}
-                  </strong>
-                  <p>
-                    {confirm.kind === "public"
-                      ? "The artifact and its saved data will be visible without a login or code. Visitors can view, but cannot change saved data."
-                      : confirm.kind === "rotate"
-                        ? "Their old code will stop working and they’ll need to sign in again."
-                        : "Existing links, codes and signed-in sessions will stop working."}
-                  </p>
-                  <div>
-                    <Button
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => setConfirm(null)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant={
-                        confirm.kind === "rotate" || confirm.kind === "public"
-                          ? "default"
-                          : "destructive"
-                      }
-                      disabled={busy}
-                      onClick={confirmChange}
-                    >
-                      {confirm.kind === "public"
-                        ? "Enable link sharing"
-                        : confirm.kind === "rotate"
-                          ? "Replace code"
-                          : "Remove access"}
-                    </Button>
-                  </div>
-                </div>
-              )}
             </TabsContent>
             <TabsContent value="export">
               <fieldset className="share-export">
@@ -697,7 +695,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   : invitation
                     ? `Invitation for ${invitation.name}`
                     : access.mode === "public"
-                      ? "Anyone with this link can open the artifact."
+                      ? ""
                       : "Only you can open this link. Send others an invitation instead.")}
             </p>
             <Button
@@ -739,7 +737,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                 : invitation
                   ? "Copy invitation"
                   : access.mode === "public"
-                    ? "Copy link"
+                    ? "Copy public link"
                     : "Copy owner-only link"}
             </Button>
           </footer>

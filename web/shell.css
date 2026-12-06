@@ -842,7 +842,7 @@ footer {
   pointer-events: none;
 }
 .share-access {
-  margin-top: 28px;
+  margin-bottom: 20px;
 }
 .share-access-row {
   display: flex;
@@ -866,15 +866,13 @@ footer {
   margin: 0;
   color: var(--muted-foreground);
 }
-.share-public-permission {
+.share-access-options select { field-sizing: content; }
+.share-access-options {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding-left: 48px;
-  font-size: 12px;
-  color: var(--muted-foreground);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
 }
 .share-footer {
   display: block;
@@ -882,6 +880,7 @@ footer {
   padding: 18px 24px 24px;
   flex: none;
 }
+.share-footer > p:empty { margin: 0; }
 .share-footer > p {
   text-align: center;
   font-size: 12px;
@@ -1080,8 +1079,8 @@ footer {
     translate: none;
     width: 100%;
     max-width: none;
-    height: min(740px, 88dvh);
-    max-height: 95dvh;
+    height: auto;
+    max-height: calc(100dvh - max(4px, env(safe-area-inset-top)));
     border-radius: 22px 22px 0 0;
     border-bottom: 0;
   }
@@ -1095,7 +1094,7 @@ footer {
     margin: 10px auto 0;
   }
   .share-header {
-    padding: 14px 12px 16px 20px;
+    padding: 4px 12px 6px 16px;
     gap: 4px;
   }
   .share-thumbnail {
@@ -1118,11 +1117,11 @@ footer {
     height: 44px;
   }
   .share-tabs > [data-slot="tabs-list"] {
-    margin-inline: 20px;
+    margin: 0 16px 4px;
     height: 44px;
   }
   .share-scroll {
-    padding: 14px 20px 24px;
+    padding: 8px 16px 12px;
   }
   .share-add input {
     font-size: 16px;
@@ -1130,7 +1129,14 @@ footer {
   .share-add input::placeholder {
     font-size: 13px;
   }
+  .share-access, .share-add { margin: 0 0 12px; }
+  .share-confirm { margin: 0 0 12px; padding: 8px 0; }
+  .share-access h3, .share-people h3, .share-invite-label { margin-bottom: 2px; font-size: 13px; }
+  .share-access-row { gap: 8px; }
+  .share-avatar { width: 32px; height: 32px; }
+  .share-add .share-hint { margin-top: 4px; }
   .share-person {
+    min-height: 40px;
     gap: 8px;
   }
   .share-person > button {
@@ -1142,13 +1148,13 @@ footer {
     min-height: 44px;
   }
   .share-access-row .share-select select {
-    font-size: 14px;
+    font-size: 13px;
   }
   .share-footer {
-    padding: 16px 20px max(24px, env(safe-area-inset-bottom));
+    padding: 8px 16px max(10px, env(safe-area-inset-bottom));
   }
   .share-primary[data-slot="button"] {
-    height: 48px;
+    height: 44px;
   }
   .share-invitation input,
   .share-invite-person select,
