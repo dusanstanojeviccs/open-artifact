@@ -1,0 +1,493 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { readFile, mkdir, rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+const website = fileURLToPath(new URL("../", import.meta.url));
+const paths = [
+  "/",
+  "/docs/",
+  "/docs/quickstart/",
+  "/docs/local/",
+  "/docs/configuration/",
+  "/docs/presentations/",
+  "/docs/railway/",
+  "/docs/connect/",
+  "/docs/examples/",
+  "/docs/using-artifacts/",
+  "/docs/how-it-works/",
+  "/docs/contributing/",
+  "/docs/issues/",
+  "/docs/website/",
+];
+
+test(
+  "compiled website: content, interactions, documentation and accessibility",
+  { timeout: 180_000 },
+  async (t) => {
+    const socket = createServer();
+    await new Promise((r) => socket.listen(0, "127.0.0.1", r));
+    const port = socket.address().port;
+    await new Promise((r) => socket.close(r));
+    const origin = `http://127.0.0.1:${port}`;
+    let log = "";
+    const server = spawn(process.execPath, ["scripts/serve.mjs"], {
+      cwd: website,
+      env: { ...process.env, PORT: String(port) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    server.stdout.on("data", (x) => (log += x));
+    server.stderr.on("data", (x) => (log += x));
+    let browser;
+    try {
+      let ready = false;
+      for (let i = 0; i < 100; i++) {
+        try {
+          if ((await fetch(origin)).ok) {
+            ready = true;
+            break;
+          }
+        } catch {}
+        await delay(100);
+      }
+      assert.ok(ready, log);
+      browser = await chromium.launch({
+        headless: true,
+        ...(existsSync("/usr/bin/chromium")
+          ? { executablePath: "/usr/bin/chromium" }
+          : {}),
+      });
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+        permissions: ["clipboard-read", "clipboard-write"],
+      });
+      const page = await context.newPage();
+      const errors = [],
+        remote = [],
+        failures = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("request", (r) => {
+        if (
+          /^https?:/.test(r.url()) &&
+          !r.url().startsWith(origin + "/") &&
+          r.url() !== origin
+        )
+          remote.push(r.url());
+      });
+      page.on("response", (r) => {
+        if (r.status() >= 400 && !r.url().includes("page-that-does-not-exist"))
+          failures.push(`${r.status()} ${r.url()}`);
+      });
+      async function visit(path) {
+        const r = await page.goto(origin + path, { waitUntil: "networkidle" });
+        assert.equal(r.status(), 200, path);
+        await page.evaluate(() => document.fonts.ready);
+      }
+      await mkdir(new URL("../test-results/", import.meta.url), {
+        recursive: true,
+      });
+
+      await t.test(
+        "every guide exports with valid internal links and production metadata",
+        async () => {
+          const links = new Set();
+          for (const path of paths) {
+            await visit(path);
+            assert.equal(await page.locator("h1").count(), 1, path);
+            assert.match(await page.title(), /Open Artifact/);
+            assert.equal(
+              await page.locator("link[rel=canonical]").getAttribute("href"),
+              `https://openartifact.sh${path}`,
+            );
+            const hrefs = await page
+              .locator("a[href]")
+              .evaluateAll((xs) => xs.map((x) => x.href));
+            for (const href of hrefs)
+              if (href.startsWith(origin + "/")) links.add(href.split("#")[0]);
+          }
+          for (const href of links) {
+            const r = await fetch(href);
+            assert.equal(r.status, 200, href);
+          }
+          const sitemap = await readFile(
+            new URL("../out/sitemap.xml", import.meta.url),
+            "utf8",
+          );
+          for (const path of paths)
+            assert.ok(
+              sitemap.includes(
+                `https://openartifact.sh${path === "/" ? "" : path.replace(/\/$/, "")}`,
+              ),
+              path,
+            );
+          assert.ok((await fetch(origin + "/social.png")).ok);
+          assert.match(
+            await (await fetch(origin + "/robots.txt")).text(),
+            /https:\/\/openartifact.sh\/sitemap.xml/,
+          );
+        },
+      );
+
+      await t.test(
+        "actual artifact screenshots, brand, client logos and keyboard navigation",
+        async () => {
+          await visit("/");
+          await expect(page.locator(".brand img").first()).toHaveAttribute(
+            "src",
+            "/brand/openartifact.svg",
+          );
+          assert.equal(await page.locator(".client-logos a").count(), 4);
+          await expect(page.locator(".why-section")).toContainText(
+            "I like artifacts in Claude Code",
+          );
+          await expect(page.locator(".why-section")).toContainText(
+            "other models and clients",
+          );
+          await expect(
+            page.getByRole("tab", { name: "Launch checklist" }),
+          ).toHaveCount(0);
+          const samples = JSON.parse(
+            await readFile(
+              new URL("../examples/screenshots.json", import.meta.url),
+              "utf8",
+            ),
+          );
+          await expect(
+            page.locator('.artifact-gallery [role="tab"]'),
+          ).toHaveCount(0);
+          assert.equal(samples.length, 7);
+          for (const [index, sample] of samples.entries()) {
+            const current = page.locator(".coverflow-card.current");
+            await expect(current).toHaveAttribute("data-screen", sample.id);
+            const picture = current.locator("img");
+            await expect(picture).toHaveAttribute("src", sample.desktop.src);
+            await expect(picture).toHaveJSProperty(
+              "naturalWidth",
+              sample.desktop.width,
+            );
+            await expect(current.getByRole("link")).toHaveAttribute(
+              "href",
+              sample.desktop.src,
+            );
+            for (const size of ["desktop", "mobile"]) {
+              const png = await readFile(
+                new URL(`../public${sample[size].src}`, import.meta.url),
+              );
+              assert.equal(png.readUInt32BE(16), sample[size].width);
+              assert.equal(png.readUInt32BE(20), sample[size].height);
+            }
+            if (index < samples.length - 1)
+              await page
+                .getByRole("button", { name: "Next example", exact: true })
+                .click();
+          }
+          await page
+            .getByRole("button", { name: "Next example", exact: true })
+            .focus();
+          await page.keyboard.press("ArrowRight");
+          await expect(page.locator(".coverflow-card.current")).toHaveAttribute(
+            "data-screen",
+            samples[0].id,
+          );
+          await page.keyboard.press("End");
+          await expect(page.locator(".coverflow-card.current")).toHaveAttribute(
+            "data-screen",
+            samples.at(-1).id,
+          );
+          await page.keyboard.press("Home");
+          await page
+            .getByRole("button", { name: "Previous example", exact: true })
+            .click();
+          await expect(page.locator(".coverflow-card.current")).toHaveAttribute(
+            "data-screen",
+            samples.at(-1).id,
+          );
+          await page.setViewportSize({ width: 390, height: 844 });
+          await visit("/");
+          await page
+            .getByRole("button", { name: "Next example", exact: true })
+            .click();
+          await expect(page.locator(".coverflow-card.current")).toHaveAttribute(
+            "data-screen",
+            samples[1].id,
+          );
+          await page.locator(".coverflow-stage").evaluate((el) => {
+            const touch = (x) =>
+              new Touch({
+                identifier: 1,
+                target: el,
+                clientX: x,
+                clientY: 100,
+              });
+            el.dispatchEvent(
+              new TouchEvent("touchstart", {
+                bubbles: true,
+                touches: [touch(300)],
+              }),
+            );
+            el.dispatchEvent(
+              new TouchEvent("touchend", {
+                bubbles: true,
+                changedTouches: [touch(100)],
+              }),
+            );
+          });
+          await expect(page.locator(".coverflow-card.current")).toHaveAttribute(
+            "data-screen",
+            samples[2].id,
+          );
+          const linkedImages = await page
+            .locator(".brand img, .client-logos img")
+            .evaluateAll((xs) =>
+              xs.map((x) => ({
+                loaded: x.complete && x.naturalWidth > 0,
+                src: x.getAttribute("src"),
+              })),
+            );
+          assert.ok(
+            linkedImages.every((x) => x.loaded),
+            JSON.stringify(linkedImages),
+          );
+          await page.setViewportSize({ width: 1440, height: 1000 });
+        },
+      );
+
+      await t.test(
+        "setup controls copy a runnable command and open the correct guide",
+        async () => {
+          await page
+            .getByRole("button", { name: "Copy terminal command" })
+            .click();
+          const copied = await page.evaluate(() =>
+            navigator.clipboard.readText(),
+          );
+          assert.match(copied, /docker run -d --name open-artifact/);
+          assert.match(copied, /open-artifact-data:\/data/);
+          assert.match(copied, /dusanstanojeviccs\/open-artifact:latest/);
+          await expect(page.getByRole("status")).toContainText(
+            "Copied to clipboard",
+          );
+          await page
+            .getByRole("button", { name: "Local install", exact: true })
+            .click();
+          await page
+            .getByRole("button", { name: "Copy terminal command" })
+            .click();
+          assert.match(
+            await page.evaluate(() => navigator.clipboard.readText()),
+            /curl -fsSL https:\/\/openartifact.sh\/install.sh \| bash/,
+          );
+          await page.getByRole("link", { name: "Local setup" }).click();
+          await expect(page).toHaveURL(origin + "/docs/local/");
+          await visit("/docs/quickstart/");
+          await page
+            .getByRole("button", { name: "Copy terminal command" })
+            .click();
+          assert.equal(
+            await page.evaluate(() => navigator.clipboard.readText()),
+            copied,
+          );
+        },
+      );
+
+      await t.test(
+        "documentation search, theme and mobile navigation work",
+        async () => {
+          await visit("/docs/");
+          await page.locator(".doc-search-trigger:visible").click();
+          const search = page
+            .getByRole("dialog")
+            .getByRole("searchbox", { name: "Search the docs" });
+          await search.fill("Railway");
+          const result = page
+            .getByRole("dialog")
+            .locator('a[href="/docs/railway/"]');
+          await expect(result).toBeVisible();
+          const accessibility = await new AxeBuilder({ page })
+            .include(".doc-search-dialog[open]")
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+            .analyze();
+          assert.deepEqual(
+            accessibility.violations.map((v) => ({
+              id: v.id,
+              nodes: v.nodes.map((n) => n.target),
+            })),
+            [],
+          );
+          await page.keyboard.press("Escape");
+          await expect(
+            page.locator(".doc-search-trigger:visible"),
+          ).toBeFocused();
+          await page.keyboard.press("Control+k");
+          await expect(search).toBeFocused();
+          await search.fill("Railway");
+          await expect(result).toBeVisible();
+          await result.click();
+          await expect(page).toHaveURL(/\/docs\/railway\//);
+          await page.setViewportSize({ width: 390, height: 844 });
+          await visit("/");
+          await page.getByRole("button", { name: "Menu" }).click();
+          await expect(
+            page.getByRole("navigation", { name: "Main navigation" }),
+          ).toBeVisible();
+          await page
+            .getByRole("navigation", { name: "Main navigation" })
+            .getByRole("link", { name: "Documentation" })
+            .click();
+          await expect(page).toHaveURL(origin + "/docs/");
+        },
+      );
+
+      await t.test(
+        "responsive pages and screenshot gallery meet automated accessibility checks",
+        async () => {
+          for (const width of [375, 768, 1280, 1920]) {
+            await page.setViewportSize({ width, height: 1000 });
+            await visit("/");
+            assert.ok(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth + 1,
+              ),
+              `Homepage overflow at ${width}`,
+            );
+            await page.screenshot({
+              path: `${website}test-results/home-${width}.png`,
+              fullPage: true,
+            });
+            if (width === 375)
+              await page.getByRole("button", { name: "Menu" }).click();
+            const results = await new AxeBuilder({ page })
+              .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+              .analyze();
+            assert.deepEqual(
+              results.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.target),
+              })),
+              [],
+              `Home at ${width}`,
+            );
+            await visit("/docs/quickstart/");
+            assert.ok(
+              await page.evaluate(
+                () => document.documentElement.scrollWidth <= innerWidth + 1,
+              ),
+              `Docs overflow at ${width}`,
+            );
+            await page.screenshot({
+              path: `${website}test-results/docs-${width}.png`,
+              fullPage: true,
+            });
+          }
+          await page.setViewportSize({ width: 1280, height: 1000 });
+          const sidebarBox = await page
+            .locator(".nextra-sidebar-container")
+            .boundingBox();
+          assert.ok(
+            sidebarBox.width <= 280,
+            "Docs navigation must leave room for the article",
+          );
+          for (const theme of ["light", "dark"]) {
+            await page.evaluate((theme) => {
+              localStorage.setItem("open-artifact-docs-theme", theme);
+            }, theme);
+            await page.reload({ waitUntil: "networkidle" });
+            const results = await new AxeBuilder({ page })
+              .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+              .analyze();
+            assert.deepEqual(
+              results.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.target),
+              })),
+              [],
+              `Docs ${theme}`,
+            );
+            await page.screenshot({
+              path: `${website}test-results/docs-${theme}.png`,
+              fullPage: true,
+            });
+          }
+          await visit("/");
+          for (let index = 0; index < 7; index++) {
+            await page
+              .getByRole("button", { name: "Next example", exact: true })
+              .click();
+            const results = await new AxeBuilder({ page })
+              .include(".artifact-gallery")
+              .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+              .analyze();
+            assert.deepEqual(
+              results.violations.map((v) => ({
+                id: v.id,
+                nodes: v.nodes.map((n) => n.target),
+              })),
+              [],
+              `Example ${index}`,
+            );
+          }
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          assert.equal(
+            await page
+              .locator(".coverflow-card.current")
+              .evaluate((el) => getComputedStyle(el).transitionDuration),
+            "0s",
+          );
+          assert.equal(
+            await page.evaluate(
+              () => getComputedStyle(document.documentElement).scrollBehavior,
+            ),
+            "auto",
+          );
+        },
+      );
+
+      await t.test(
+        "preview survives a missing export during a rebuild",
+        async () => {
+          const original = new URL("../out/404.html", import.meta.url);
+          const held = new URL("../out/404.html.eval-backup", import.meta.url);
+          await rename(original, held);
+          try {
+            const response = await fetch(origin + "/page-that-does-not-exist/");
+            assert.equal(response.status, 503);
+            assert.match(await response.text(), /rebuilding/);
+            assert.equal((await fetch(origin)).status, 200);
+          } finally {
+            await rename(held, original);
+          }
+          assert.equal(
+            (await fetch(origin + "/page-that-does-not-exist/")).status,
+            404,
+          );
+        },
+      );
+
+      await t.test(
+        "missing pages return a real 404 and the site makes no external requests",
+        async () => {
+          const r = await page.goto(origin + "/page-that-does-not-exist/");
+          assert.equal(r.status(), 404);
+          await expect(
+            page.getByRole("link", { name: "Back to Open Artifact" }),
+          ).toBeVisible();
+          assert.deepEqual(errors, []);
+          assert.deepEqual(remote, []);
+          assert.deepEqual(failures, []);
+        },
+      );
+    } finally {
+      await browser?.close();
+      if (server.exitCode === null) {
+        server.kill("SIGTERM");
+        await new Promise((r) => server.once("exit", r));
+      }
+    }
+  },
+);

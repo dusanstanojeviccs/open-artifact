@@ -1,0 +1,80 @@
+# Connect your AI
+
+MCP lets your AI client create and update artifacts on your server. Add the connection once, then ask for an artifact in a conversation.
+
+For a local installation, find your token in `~/.config/open-artifact/config.json`. For Docker, use the `ARTIFACT_API_TOKEN` you configured.
+
+Your API token grants full owner access. Put it in your client’s private connection settings, never in an artifact, screenshot, or public issue.
+
+## Connect over HTTP
+
+In your AI client’s MCP settings, add a server with:
+
+| Setting | Value |
+| --- | --- |
+| Name | `open-artifact` |
+| Transport | Streamable HTTP |
+| URL | `https://YOUR-SERVER/mcp` |
+| Header | `Authorization: Bearer YOUR_API_TOKEN` |
+
+For a client running on the same computer as your local server, the URL is `http://localhost:3000/mcp`. A cloud-hosted client needs your public HTTPS address.
+
+Clients name these settings differently. If yours accepts a JSON configuration in this shape:
+
+```json
+{
+  "mcpServers": {
+    "open-artifact": {
+      "url": "https://YOUR-SERVER/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_API_TOKEN"
+      }
+    }
+  }
+}
+```
+
+Restart or reconnect the client if needed. You should see tools such as `create_artifact` and `get_building_skill`. This server uses a bearer token, not an OAuth login or legacy SSE transport.
+
+## Clients that launch a local MCP process
+
+Use the included stdio adapter. With the local installation, Node and the adapter are already in `~/.local/share/open-artifact/current/`. Set `command` to its `bin/node` and `args` to its `scripts/mcp-stdio.mjs`, using absolute paths.
+
+For a source checkout, use your installed Node.js 24+ as shown below. The adapter needs no npm installation of its own:
+
+```json
+{
+  "mcpServers": {
+    "open-artifact": {
+      "command": "node",
+      "args": ["/absolute/path/open-artifact/scripts/mcp-stdio.mjs"],
+      "env": {
+        "ARTIFACT_SERVER_URL": "https://YOUR-SERVER",
+        "ARTIFACT_API_TOKEN": "YOUR_API_TOKEN"
+      }
+    }
+  }
+}
+```
+
+Replace the file path with the real location on your computer. This adapter forwards requests to your server; it does not host artifacts itself.
+
+## Older clients: add the skill too
+
+The server already ships its building guide as MCP resources, a prompt, and the `get_building_skill` tool. Most agents can discover it automatically.
+
+For a client that does not read MCP resources, copy the repository’s [`skills/build-artifact` folder](https://github.com/dusanstanojeviccs/open-artifact/tree/main/skills/build-artifact) into the client’s skill directory. Keep its `references/` folder alongside `SKILL.md`. The exact installation location depends on the client.
+
+Tell the agent to read the skill before building. It covers saved state, actions, assets, editable shadcn components, and tab routing. **A skill supplies instructions; it does not replace the MCP connection.** An agent without MCP needs an HTTP tool capable of calling the server’s authenticated API instead.
+
+## Create your first artifact
+
+> Use Open Artifact to build a simple shared reading list. Let me add books and mark them as finished. Save changes, make it work on my phone, and give me the link.
+
+Your AI creates an artifact and returns its URL. Open it, make a change, and reload to check that the change stayed. Then try: “Make the buttons green and add a tab for finished books.”
+
+To invite someone, ask the agent to create a share with their name, or use the viewer’s Share button. Send the link and its separate access code to that person. Everyone with access can read the entire saved state.
+
+## Check the connection
+
+Check the URL, the bearer header, and the server logs. Make sure the client supports the configured transport. If a cloud client cannot reach your local server, use a public deployment. Do not remove authentication to make a connection work.

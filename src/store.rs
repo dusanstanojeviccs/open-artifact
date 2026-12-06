@@ -1,0 +1,866 @@
+use crate::{
+    error::{Error, Result},
+    sandbox,
+};
+use base64::Engine;
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use uuid::Uuid;
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+}
+pub fn hash(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+pub fn token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
+}
+pub fn uuid(s: &str) -> Result<String> {
+    Uuid::parse_str(s)
+        .map(|id| id.to_string())
+        .map_err(|_| Error::bad("Invalid UUID"))
+}
+
+#[derive(Clone)]
+pub struct Store {
+    pub root: PathBuf,
+    pub max_artifact_bytes: u64,
+    pub max_asset_bytes: usize,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub source: String,
+    pub input_schema: Value,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub name: String,
+    pub mime: String,
+    pub bytes: usize,
+}
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    #[default]
+    App,
+    Presentation,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Spec {
+    #[serde(default)]
+    pub kind: Kind,
+    #[serde(default)]
+    pub slides: Vec<crate::presentation::Slide>,
+    pub title: String,
+    pub source: String,
+    pub css: String,
+    pub actions: BTreeMap<String, Action>,
+    pub assets: Vec<Asset>,
+    #[serde(default)]
+    pub components: BTreeMap<String, String>,
+}
+fn empty_state() -> Value {
+    json!({})
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Create {
+    #[serde(default)]
+    pub kind: Kind,
+    #[serde(default)]
+    pub slides: Vec<crate::presentation::Slide>,
+    pub title: String,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub css: String,
+    #[serde(default = "empty_state")]
+    pub initial_state: Value,
+    #[serde(default)]
+    pub actions: BTreeMap<String, Action>,
+    #[serde(default)]
+    pub components: BTreeMap<String, String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Update {
+    pub slides: Option<Vec<crate::presentation::Slide>>,
+    pub artifact_id: String,
+    pub expected_version: i64,
+    pub title: Option<String>,
+    pub source: Option<String>,
+    pub css: Option<String>,
+    pub components: Option<BTreeMap<String, Option<String>>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Register {
+    pub artifact_id: String,
+    pub expected_version: i64,
+    pub name: String,
+    pub source: String,
+    pub input_schema: Value,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Upload {
+    pub artifact_id: String,
+    pub expected_version: i64,
+    pub name: String,
+    pub mime: String,
+    pub data_base64: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionCall {
+    pub action: String,
+    pub input: Value,
+    pub expected_revision: i64,
+    pub expected_version: i64,
+    pub request_id: String,
+}
+#[derive(Clone, Serialize)]
+pub struct Actor {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+}
+impl Actor {
+    pub fn owner(name: &str) -> Self {
+        Self {
+            id: "owner".into(),
+            name: name.into(),
+            role: "owner".into(),
+        }
+    }
+}
+
+pub fn validate_action(name: &str, action: &Action) -> Result<()> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+    {
+        return Err(Error::bad(
+            "Action names must be 1–64 letters, numbers or underscores",
+        ));
+    }
+    sandbox::validate(&action.source)?;
+    // Disable external schema retrieval. Only local references are allowed, even at registration.
+    fn check(value: &Value) -> Result<()> {
+        match value {
+            Value::Object(map) => {
+                for (key, value) in map {
+                    if matches!(key.as_str(), "$ref" | "$dynamicRef" | "$recursiveRef")
+                        && !value.as_str().is_some_and(|s| s.starts_with('#'))
+                    {
+                        return Err(Error::bad("Only local JSON Schema references are allowed"));
+                    }
+                    check(value)?;
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    check(value)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    if action.input_schema.to_string().len() > 16_000 {
+        return Err(Error::bad("Schema exceeds 16 KB"));
+    }
+    check(&action.input_schema)?;
+    jsonschema::validator_for(&action.input_schema)
+        .map_err(|e| Error::bad(format!("Invalid input schema: {e}")))?;
+    Ok(())
+}
+pub fn validate_spec(spec: &Spec) -> Result<()> {
+    if spec.kind == Kind::Presentation {
+        crate::presentation::validate(&spec.slides)?;
+    } else if spec.source.trim().is_empty() || !spec.slides.is_empty() {
+        return Err(Error::bad("Apps require source and do not accept slides"));
+    }
+    crate::components::validate(&spec.components)?;
+    if spec.title.trim().is_empty() || spec.title.len() > 160 {
+        return Err(Error::bad("Title must be 1–160 bytes"));
+    }
+    if spec.source.len() > 200_000 || spec.css.len() > 100_000 {
+        return Err(Error::bad("Source exceeds 200 KB or CSS exceeds 100 KB"));
+    }
+    if spec.actions.len() > 64 {
+        return Err(Error::bad("At most 64 actions"));
+    }
+    for (name, action) in &spec.actions {
+        validate_action(name, action)?;
+    }
+    Ok(())
+}
+fn connect(path: PathBuf) -> Result<Connection> {
+    let c = Connection::open(path)?;
+    c.busy_timeout(Duration::from_secs(5))?;
+    c.pragma_update(None, "journal_mode", "WAL")?;
+    c.pragma_update(None, "foreign_keys", "ON")?;
+    Ok(c)
+}
+impl Store {
+    pub fn new(root: PathBuf) -> Result<Self> {
+        fs::create_dir_all(root.join("artifacts"))?;
+        let store = Self {
+            root,
+            max_artifact_bytes: 256 * 1024 * 1024,
+            max_asset_bytes: 16 * 1024 * 1024,
+        };
+        store.catalog()?.execute_batch("
+            CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id), name TEXT NOT NULL, code_hash TEXT NOT NULL, can_edit INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, share_id TEXT REFERENCES shares(id), expires INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        ")?;
+        let columns = store
+            .catalog()?
+            .prepare("PRAGMA table_info(artifacts)")?
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        if !columns.iter().any(|c| c == "pinned") {
+            store.catalog()?.execute(
+                "ALTER TABLE artifacts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
+                [],
+            )?;
+        }
+        // Recover files left between a successful asset write and a failed/crashed
+        // database commit. The artifact write lock excludes concurrent uploads.
+        let ids = store
+            .catalog()?
+            .prepare("SELECT id FROM artifacts")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for id in ids {
+            let mut c = store.artifact(&id)?;
+            let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let raw: String = tx.query_row(
+                "SELECT spec FROM versions ORDER BY version DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )?;
+            let spec: Spec = serde_json::from_str(&raw)?;
+            for entry in fs::read_dir(store.dir(&id)?.join("assets"))? {
+                let entry = entry?;
+                let name = entry.file_name().to_string_lossy().to_string();
+                if entry.file_type()?.is_file()
+                    && uuid(&name).is_ok()
+                    && !spec.assets.iter().any(|a| a.id == name)
+                {
+                    fs::remove_file(entry.path())?;
+                }
+            }
+            tx.commit()?;
+        }
+        Ok(store)
+    }
+    pub fn with_limits(mut self, artifact: u64, asset: usize) -> Self {
+        self.max_artifact_bytes = artifact;
+        self.max_asset_bytes = asset;
+        self
+    }
+    fn quota(&self, c: &Connection, spec: &Spec) -> Result<()> {
+        let pages = c.pragma_query_value(None, "page_count", |r| r.get::<_, i64>(0))? as u64;
+        let size = c.pragma_query_value(None, "page_size", |r| r.get::<_, i64>(0))? as u64;
+        let assets = spec.assets.iter().map(|a| a.bytes as u64).sum::<u64>();
+        if pages.saturating_mul(size).saturating_add(assets) > self.max_artifact_bytes {
+            return Err(Error(
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "Artifact storage limit exceeded (versions, state, and assets)".into(),
+            ));
+        }
+        Ok(())
+    }
+    pub fn pin(&self, id: &str, pinned: bool) -> Result<Value> {
+        let id = uuid(id)?;
+        if self.catalog()?.execute(
+            "UPDATE artifacts SET pinned=?1 WHERE id=?2",
+            params![pinned, id],
+        )? == 0
+        {
+            return Err(Error::missing());
+        }
+        Ok(json!({"artifact_id":id,"pinned":pinned}))
+    }
+    pub fn bind_owner_credentials(&self, fingerprint: &str) -> Result<()> {
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let old: Option<String> = tx
+            .query_row(
+                "SELECT value FROM settings WHERE key='owner_credentials'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if old.as_deref() != Some(fingerprint) {
+            tx.execute("DELETE FROM sessions WHERE share_id IS NULL", [])?;
+            tx.execute(
+                "INSERT OR REPLACE INTO settings VALUES('owner_credentials',?1)",
+                [fingerprint],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+    pub fn catalog(&self) -> Result<Connection> {
+        connect(self.root.join("catalog.sqlite"))
+    }
+    pub fn dir(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.root.join("artifacts").join(uuid(id)?))
+    }
+    pub fn artifact(&self, id: &str) -> Result<Connection> {
+        let path = self.dir(id)?.join("artifact.sqlite");
+        if !path.is_file() {
+            return Err(Error::missing());
+        }
+        let c = connect(path)?;
+        // Bound database growth as well as committed content. WAL is temporary
+        // SQLite bookkeeping and is checkpointed when the connection closes.
+        let page_size = c.pragma_query_value(None, "page_size", |r| r.get::<_, i64>(0))? as u64;
+        c.pragma_update(
+            None,
+            "max_page_count",
+            (self.max_artifact_bytes / page_size) as i64,
+        )?;
+        c.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
+        Ok(c)
+    }
+    pub fn list(&self) -> Result<Value> {
+        let c = self.catalog()?;
+        let mut stmt =
+            c.prepare("SELECT id,created_at,pinned FROM artifacts ORDER BY pinned DESC, created_at DESC, rowid DESC")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, bool>(2)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let mut out = vec![];
+        for (id, created, pinned) in rows {
+            let (version, spec, _) = self.snapshot(&id, None)?;
+            out.push(json!({"id":id,"title":spec.title,"version":version,"created_at":created,"pinned":pinned,"kind":spec.kind}));
+        }
+        Ok(json!({"artifacts":out}))
+    }
+    pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
+        if !state.is_object() || state.to_string().len() > 1_000_000 {
+            return Err(Error::bad("initial_state must be an object <=1 MB"));
+        }
+        let id = Uuid::new_v4().to_string();
+        let dir = self.dir(&id)?;
+        fs::create_dir_all(dir.join("assets"))?;
+        let result = (|| {
+            let mut c = connect(dir.join("artifact.sqlite"))?;
+            c.execute_batch("
+                CREATE TABLE versions(version INTEGER PRIMARY KEY, spec TEXT NOT NULL, bundle TEXT NOT NULL, created_at INTEGER NOT NULL);
+                CREATE TABLE state(id INTEGER PRIMARY KEY CHECK(id=1), json TEXT NOT NULL, revision INTEGER NOT NULL);
+                CREATE TABLE receipts(actor_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL, response TEXT NOT NULL, PRIMARY KEY(actor_id,request_id));
+                CREATE TABLE events(revision INTEGER PRIMARY KEY, action TEXT NOT NULL, actor_id TEXT NOT NULL, actor_name TEXT NOT NULL, version INTEGER NOT NULL, created_at INTEGER NOT NULL);
+            ")?;
+            let tx = c.transaction()?;
+            tx.execute(
+                "INSERT INTO versions VALUES(1,?1,?2,?3)",
+                params![serde_json::to_string(&spec)?, bundle, now()],
+            )?;
+            tx.execute("INSERT INTO state VALUES(1,?1,0)", [state.to_string()])?;
+            self.quota(&tx, &spec)?;
+            tx.commit()?;
+            self.catalog()?.execute(
+                "INSERT INTO artifacts(id,created_at) VALUES(?1,?2)",
+                params![id, now()],
+            )?;
+            Ok(json!({"artifact_id":id,"version":1,"revision":0,"url":format!("/a/{id}")}))
+        })();
+        if result.is_err() {
+            let _ = fs::remove_dir_all(dir);
+        }
+        result
+    }
+    pub fn snapshot(&self, id: &str, version: Option<i64>) -> Result<(i64, Spec, String)> {
+        let c = self.artifact(id)?;
+        let row: Option<(i64,String,String)> = c.query_row("SELECT version,spec,bundle FROM versions WHERE version=COALESCE(?1,(SELECT MAX(version) FROM versions))", [version], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let (v, s, b) = row.ok_or_else(Error::missing)?;
+        Ok((v, serde_json::from_str(&s)?, b))
+    }
+    pub fn get(&self, id: &str, version: Option<i64>, owner: bool) -> Result<Value> {
+        let mut c = self.artifact(id)?;
+        let tx = c.transaction()?;
+        let current: i64 = tx.query_row("SELECT MAX(version) FROM versions", [], |r| r.get(0))?;
+        let v = version.unwrap_or(current);
+        let raw: String = tx
+            .query_row("SELECT spec FROM versions WHERE version=?1", [v], |r| {
+                r.get(0)
+            })
+            .optional()?
+            .ok_or_else(Error::missing)?;
+        let mut spec: Value = serde_json::from_str(&raw)?;
+        let (raw_state, revision): (String, i64) =
+            tx.query_row("SELECT json,revision FROM state WHERE id=1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        let versions = {
+            let mut stmt =
+                tx.prepare("SELECT version,created_at FROM versions ORDER BY version DESC")?;
+            stmt.query_map([], |r| {
+                Ok(json!({"version":r.get::<_,i64>(0)?,"created_at":r.get::<_,i64>(1)?}))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        if !owner {
+            spec.as_object_mut().unwrap().remove("source");
+            spec.as_object_mut().unwrap().remove("actions");
+            spec.as_object_mut().unwrap().remove("components");
+        }
+        Ok(
+            json!({"artifact_id":id,"version":v,"current_version":current,"revision":revision,"state":serde_json::from_str::<Value>(&raw_state)?,"spec":spec,"versions":versions}),
+        )
+    }
+    pub fn save_version(
+        &self,
+        id: &str,
+        expected: i64,
+        spec: &Spec,
+        bundle: &str,
+    ) -> Result<Value> {
+        self.save_version_with_asset(id, expected, spec, bundle, None)
+    }
+    fn save_version_with_asset(
+        &self,
+        id: &str,
+        expected: i64,
+        spec: &Spec,
+        bundle: &str,
+        asset: Option<(PathBuf, Vec<u8>)>,
+    ) -> Result<Value> {
+        let mut c = self.artifact(id)?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let version: i64 = tx.query_row("SELECT MAX(version) FROM versions", [], |r| r.get(0))?;
+        if version != expected {
+            return Err(Error::conflict());
+        }
+        tx.execute(
+            "INSERT INTO versions VALUES(?1,?2,?3,?4)",
+            params![version + 1, serde_json::to_string(spec)?, bundle, now()],
+        )?;
+        self.quota(&tx, spec)?;
+        if let Some((path, bytes)) = &asset {
+            use std::io::Write;
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)?;
+            if let Err(e) = file.write_all(bytes).and_then(|_| file.sync_all()) {
+                let _ = fs::remove_file(path);
+                return Err(e.into());
+            }
+        }
+        if let Err(e) = tx.commit() {
+            if let Some((path, _)) = asset {
+                let _ = fs::remove_file(path);
+            }
+            return Err(e.into());
+        }
+        Ok(json!({"artifact_id":id,"version":version+1}))
+    }
+    pub fn register(&self, r: Register) -> Result<Value> {
+        let (_, mut spec, bundle) = self.snapshot(&r.artifact_id, None)?;
+        if spec.kind == Kind::Presentation {
+            return Err(Error::bad(
+                "Presentation controls are server-owned; update slides instead",
+            ));
+        }
+        let action = Action {
+            source: r.source,
+            input_schema: r.input_schema,
+        };
+        validate_action(&r.name, &action)?;
+        spec.actions.insert(r.name, action);
+        validate_spec(&spec)?;
+        self.save_version(&r.artifact_id, r.expected_version, &spec, &bundle)
+    }
+    pub fn upload(&self, u: Upload) -> Result<Value> {
+        if u.name.is_empty()
+            || u.name.len() > 160
+            || u.name.contains(['/', '\\'])
+            || u.name.chars().any(char::is_control)
+        {
+            return Err(Error::bad(
+                "Asset name must be a plain filename <=160 bytes",
+            ));
+        }
+        if !matches!(
+            u.mime.as_str(),
+            "image/png"
+                | "image/jpeg"
+                | "image/webp"
+                | "image/gif"
+                | "image/avif"
+                | "video/mp4"
+                | "video/webm"
+                | "audio/mpeg"
+                | "audio/ogg"
+                | "audio/wav"
+        ) {
+            return Err(Error::bad("Unsupported asset MIME type"));
+        }
+        if u.data_base64.len() > self.max_asset_bytes.div_ceil(3) * 4 {
+            return Err(Error(
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "Asset exceeds MAX_ASSET_BYTES".into(),
+            ));
+        }
+        let data = base64::engine::general_purpose::STANDARD
+            .decode(&u.data_base64)
+            .map_err(|_| Error::bad("Invalid base64"))?;
+        if data.is_empty() {
+            return Err(Error::bad("Asset is empty"));
+        }
+        if data.len() > self.max_asset_bytes {
+            return Err(Error(
+                axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                "Asset exceeds MAX_ASSET_BYTES".into(),
+            ));
+        }
+        let (_, mut spec, bundle) = self.snapshot(&u.artifact_id, None)?;
+        if spec.assets.len() >= 128 {
+            return Err(Error::bad("At most 128 assets per artifact"));
+        }
+        let id = Uuid::new_v4().to_string();
+        let asset = Asset {
+            id: id.clone(),
+            name: u.name,
+            mime: u.mime,
+            bytes: data.len(),
+        };
+        let path = self.dir(&u.artifact_id)?.join("assets").join(&id);
+        spec.assets.push(asset.clone());
+        match self.save_version_with_asset(
+            &u.artifact_id,
+            u.expected_version,
+            &spec,
+            &bundle,
+            Some((path.clone(), data)),
+        ) {
+            Ok(mut value) => {
+                value["asset"] = serde_json::to_value(asset)?;
+                Ok(value)
+            }
+            Err(e) => {
+                let _ = fs::remove_file(path);
+                Err(e)
+            }
+        }
+    }
+    pub fn asset(&self, id: &str, asset_id: &str) -> Result<(Asset, Vec<u8>)> {
+        let aid = uuid(asset_id)?;
+        let (_, spec, _) = self.snapshot(id, None)?;
+        let asset = spec
+            .assets
+            .into_iter()
+            .find(|a| a.id == aid)
+            .ok_or_else(Error::missing)?;
+        let data = fs::read(self.dir(id)?.join("assets").join(aid))?;
+        Ok((asset, data))
+    }
+    pub fn action(&self, id: &str, call: ActionCall, actor: &Actor) -> Result<Value> {
+        if call.input.to_string().len() > 64_000 {
+            return Err(Error::bad("Action input exceeds 64 KB"));
+        }
+        uuid(&call.request_id)?;
+        let mut c = self.artifact(id)?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let fingerprint = hash(&json!({"action":call.action,"input":call.input,"version":call.expected_version,"revision":call.expected_revision}).to_string());
+        let prior: Option<(String, String)> = tx
+            .query_row(
+                "SELECT fingerprint,response FROM receipts WHERE actor_id=?1 AND request_id=?2",
+                params![actor.id, call.request_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        if let Some((fp, response)) = prior {
+            if fp != fingerprint {
+                return Err(Error::bad(
+                    "request_id was already used for a different request",
+                ));
+            }
+            return Ok(serde_json::from_str(&response)?);
+        }
+        let (version, raw): (i64, String) = tx.query_row(
+            "SELECT version,spec FROM versions ORDER BY version DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        if version != call.expected_version {
+            return Err(Error::conflict());
+        }
+        let spec: Spec = serde_json::from_str(&raw)?;
+        let action = spec
+            .actions
+            .get(&call.action)
+            .ok_or_else(|| Error::bad("Unknown action"))?;
+        let validator = jsonschema::validator_for(&action.input_schema).map_err(Error::internal)?;
+        if !validator.is_valid(&call.input) {
+            return Err(Error::bad("Action input does not match input_schema"));
+        }
+        let (state, revision): (String, i64) =
+            tx.query_row("SELECT json,revision FROM state WHERE id=1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+        if revision != call.expected_revision {
+            return Err(Error::conflict());
+        }
+        let result = sandbox::execute(
+            &action.source,
+            &serde_json::from_str(&state)?,
+            &call.input,
+            &serde_json::to_value(actor)?,
+        )?;
+        let response = json!({"state":result,"revision":revision+1,"version":version});
+        tx.execute(
+            "UPDATE state SET json=?1,revision=?2 WHERE id=1",
+            params![result.to_string(), revision + 1],
+        )?;
+        tx.execute(
+            "INSERT INTO receipts VALUES(?1,?2,?3,?4)",
+            params![actor.id, call.request_id, fingerprint, response.to_string()],
+        )?;
+        tx.execute(
+            "INSERT INTO events VALUES(?1,?2,?3,?4,?5,?6)",
+            params![
+                revision + 1,
+                call.action,
+                actor.id,
+                actor.name,
+                version,
+                now()
+            ],
+        )?;
+        // Guest actions cannot grow response-sized retry logs without bound.
+        // Evicted requests still cannot execute twice: their expected revisions are stale.
+        tx.execute("DELETE FROM receipts WHERE rowid NOT IN (SELECT rowid FROM receipts ORDER BY rowid DESC LIMIT 64)",[])?;
+        tx.execute(
+            "DELETE FROM events WHERE revision <= ?1",
+            [revision + 1 - 1000],
+        )?;
+        self.quota(&tx, &spec)?;
+        tx.commit()?;
+        Ok(response)
+    }
+    pub fn create_share(&self, id: &str, name: &str, can_edit: bool) -> Result<Value> {
+        self.artifact(id)?;
+        let name = name.trim();
+        if name.is_empty() || name.len() > 80 {
+            return Err(Error::bad("Recipient name must be 1–80 bytes"));
+        }
+        let share_id = Uuid::new_v4().to_string();
+        let code = token();
+        self.catalog()?.execute("INSERT INTO shares(id,artifact_id,name,code_hash,can_edit,created_at) VALUES(?1,?2,?3,?4,?5,?6)", params![share_id,id,name,hash(&code),can_edit,now()])?;
+        Ok(
+            json!({"share_id":share_id,"artifact_id":id,"name":name,"can_edit":can_edit,"code":code,"url":format!("/s/{share_id}")}),
+        )
+    }
+    pub fn shares(&self, id: &str) -> Result<Value> {
+        self.artifact(id)?;
+        let c = self.catalog()?;
+        let mut s = c.prepare("SELECT id,name,can_edit,revoked FROM shares WHERE artifact_id=?1 ORDER BY created_at DESC")?;
+        let shares = s.query_map([id], |r| Ok(json!({"share_id":r.get::<_,String>(0)?,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":r.get::<_,bool>(3)?})))?.collect::<std::result::Result<Vec<_>,_>>()?;
+        Ok(json!({"shares":shares}))
+    }
+    pub fn revoke(&self, share_id: &str) -> Result<Value> {
+        if self
+            .catalog()?
+            .execute("UPDATE shares SET revoked=1 WHERE id=?1", [uuid(share_id)?])?
+            == 0
+        {
+            return Err(Error::missing());
+        }
+        Ok(json!({"revoked":true}))
+    }
+    pub fn session(&self, share_id: Option<&str>) -> Result<String> {
+        let value = token();
+        let c = self.catalog()?;
+        c.execute("DELETE FROM sessions WHERE expires<?1", [now()])?;
+        c.execute(
+            "INSERT INTO sessions VALUES(?1,?2,?3)",
+            params![hash(&value), share_id, now() + 86400 * 7],
+        )?;
+        Ok(value)
+    }
+    pub fn redeem(&self, share_id: &str, code: &str) -> Result<(String, String)> {
+        let c = self.catalog()?;
+        let id: String = c
+            .query_row(
+                "SELECT artifact_id FROM shares WHERE id=?1 AND code_hash=?2 AND revoked=0",
+                params![uuid(share_id)?, hash(code)],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(Error::unauthorized)?;
+        Ok((id, self.session(Some(share_id))?))
+    }
+    pub fn owner_session(&self, token: &str) -> Result<bool> {
+        Ok(self
+            .catalog()?
+            .query_row(
+                "SELECT 1 FROM sessions WHERE token_hash=?1 AND share_id IS NULL AND expires>?2",
+                params![hash(token), now()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+    pub fn share_session(&self, token: &str, id: &str) -> Result<Actor> {
+        self.catalog()?.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0", params![hash(token),id,now()], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?.ok_or_else(Error::unauthorized)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn spec() -> Spec {
+        serde_json::from_value(json!({"title":"Test","source":"export default ()=>null", "css":"", "actions":{},"assets":[]})).unwrap()
+    }
+    #[test]
+    fn pins_migrate_and_survive_restart_and_asset_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        connect(dir.path().join("catalog.sqlite"))
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE artifacts(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)",
+            )
+            .unwrap();
+        let s = Store::new(dir.path().into()).unwrap();
+        let first = s.create(spec(), json!({}), "bundle").unwrap()["artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        s.create(spec(), json!({}), "bundle").unwrap();
+        s.pin(&first, true).unwrap();
+        let uploaded = s
+            .upload(Upload {
+                artifact_id: first.clone(),
+                expected_version: 1,
+                name: "a.png".into(),
+                mime: "image/png".into(),
+                data_base64: base64::engine::general_purpose::STANDARD.encode([1, 2, 3]),
+            })
+            .unwrap();
+        let aid = uploaded["asset"]["id"].as_str().unwrap();
+        let orphan = s
+            .dir(&first)
+            .unwrap()
+            .join("assets")
+            .join(Uuid::new_v4().to_string());
+        fs::write(&orphan, b"interrupted upload").unwrap();
+        let s = Store::new(dir.path().into()).unwrap();
+        assert!(!orphan.exists());
+        assert_eq!(s.asset(&first, aid).unwrap().1, vec![1, 2, 3]);
+        assert_eq!(s.list().unwrap()["artifacts"][0]["id"], first);
+        assert_eq!(s.list().unwrap()["artifacts"][0]["pinned"], true);
+        assert_eq!(
+            s.pin(&Uuid::new_v4().to_string(), true).unwrap_err().0,
+            axum::http::StatusCode::NOT_FOUND
+        );
+    }
+    #[test]
+    fn quotas_roll_back_versions_assets_and_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::new(dir.path().into())
+            .unwrap()
+            .with_limits(1024 * 1024, 100_000);
+        let id = s.create(spec(), json!({}), "bundle").unwrap()["artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let too_large = s
+            .save_version(&id, 1, &spec(), &"x".repeat(1024 * 1024))
+            .unwrap_err();
+        assert_eq!(too_large.0, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(s.snapshot(&id, None).unwrap().0, 1);
+        // Both database growth and uploaded bytes count toward the same quota.
+        s.save_version(&id, 1, &spec(), &"x".repeat(480_000))
+            .unwrap();
+        let err = s
+            .upload(Upload {
+                artifact_id: id.clone(),
+                expected_version: 2,
+                name: "x.png".into(),
+                mime: "image/png".into(),
+                data_base64: base64::engine::general_purpose::STANDARD.encode(vec![0; 99_999]),
+            })
+            .unwrap_err();
+        assert_eq!(err.0, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            fs::read_dir(s.dir(&id).unwrap().join("assets"))
+                .unwrap()
+                .count(),
+            0
+        );
+        assert_eq!(s.snapshot(&id, None).unwrap().0, 2);
+        let mut next = spec();
+        next.actions.insert(
+            "grow".into(),
+            Action {
+                source: "state.large='a'.repeat(800000); return state;".into(),
+                input_schema: json!({"type":"object"}),
+            },
+        );
+        // A separate artifact still works after the first reaches its quota.
+        let other = s.create(next, json!({}), "bundle").unwrap()["artifact_id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let e = s
+            .action(
+                &other,
+                ActionCall {
+                    action: "grow".into(),
+                    input: json!({}),
+                    expected_revision: 0,
+                    expected_version: 1,
+                    request_id: Uuid::new_v4().to_string(),
+                },
+                &Actor::owner("Owner"),
+            )
+            .unwrap_err();
+        assert_eq!(e.0, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+        let saved = s.get(&other, None, true).unwrap();
+        assert_eq!(saved["revision"], 0);
+        assert_eq!(saved["state"], json!({}));
+        assert_eq!(
+            s.artifact(&other)
+                .unwrap()
+                .query_row("SELECT COUNT(*) FROM receipts", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        let failed = s
+            .create(spec(), json!({}), &"x".repeat(2 * 1024 * 1024))
+            .unwrap_err();
+        assert_eq!(failed.0, axum::http::StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(s.list().unwrap()["artifacts"].as_array().unwrap().len(), 2);
+    }
+}

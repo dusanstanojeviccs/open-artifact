@@ -1,0 +1,11 @@
+{
+  "username": "admin",
+  "password": "REPLACE_WITH_A_PASSWORD_AT_LEAST_12_CHARACTERS",
+  "api_token": "REPLACE_WITH_A_RANDOM_TOKEN_AT_LEAST_32_CHARACTERS",
+  "public_url": "http://localhost:3000",
+  "allow_outside_requests": false,
+  "port": 3000,
+  "data_dir": "./data",
+  "max_artifact_bytes": 268435456,
+  "max_asset_bytes": 16777216
+}

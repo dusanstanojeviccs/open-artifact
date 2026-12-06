@@ -1,0 +1,42 @@
+# What is Open Artifact?
+
+An artifact is a small app your AI makes for you: a project board, a design picker, a presentation, or a tool for your data. You open it in a browser, use it, and come back to it later.
+
+Open Artifact runs these apps on your own server. Connect an AI client, describe what you want, and follow the link it gives you. The app can save changes, contain images and video, and let other people use it with an access code.
+
+## Working with the result
+
+A conversation can produce something people can use together. For example, your AI can put three designs in a picker. You choose one and leave a note. The AI can read that saved feedback when it makes the next version.
+
+The same app and link stay available as the work changes. Other people can review it or make changes if you give them access. You do not have to rebuild the app or send a new copy each time.
+
+## Setup
+
+You need an AI client and somewhere to run the server. Choose the setup that fits how you work:
+
+- **On your computer:** [Install locally](/docs/local/) or [run with Docker](/docs/quickstart/). Use this with an AI client running on the same computer.
+- **Online:** [Deploy on Railway](/docs/railway/). Use this with cloud-based clients or people you want to invite.
+
+Then [connect your AI](/docs/connect/) and ask it to create an artifact.
+
+## Create and use artifacts
+
+Describe what you want to make and which changes it should remember. For example: “Build a project board with tasks I can check off. Save my changes.”
+
+Your AI writes the app and returns a link. Open it to use the app. To change the layout or add a feature, ask your AI to update the same artifact.
+
+See [Work with artifacts](/docs/using-artifacts/) for creating, editing, and sharing. See [Examples](/docs/examples/) for prompts you can try.
+
+## What stays on your server
+
+Each artifact has its own files, images, videos, and SQLite database. Its saved data stays there when you close the browser. Updating its code creates a new version and keeps the existing data.
+
+React, Tailwind, shadcn components, and their supported dependencies ship with both the local release and Docker image. Building an artifact does not install packages or load them from a CDN.
+
+## Cost and access
+
+Open Artifact is free, open-source software under the [MIT license](https://github.com/dusanstanojeviccs/open-artifact/blob/main/LICENSE). There is no Open Artifact account or subscription. Your AI provider and hosting provider may charge for their services.
+
+You choose the server’s login and API token. You also choose who gets a share link. Everyone with access to an artifact can read its saved data; shares do not create private copies.
+
+This website is the project’s documentation. Your artifacts run on the server you set up.

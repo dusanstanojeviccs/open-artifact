@@ -1,0 +1,83 @@
+import CopyCode from '../../components/CopyCode'
+import { INSTALL_COMMAND } from '../../lib/site'
+
+# Install locally
+
+This installs a released build and keeps the server running in the background. You do not need Rust, Node, or npm installed.
+
+Supported: Linux with systemd and glibc 2.28+, and macOS 13.5+, on x86_64 or arm64. Linux uses systemd’s user service and lingering to start at boot and keep running after logout. macOS uses a LaunchAgent, which starts at login and runs while you are logged in.
+
+## Install
+
+Run as your regular user, without sudo:
+
+<CopyCode code={INSTALL_COMMAND} />
+
+The installer downloads the matching GitHub release, checks its SHA-256 checksum, and installs the complete runtime. Node and all supported artifact packages are bundled. Nothing is installed from npm on your machine.
+
+It creates a random password and API token in:
+
+```text
+~/.config/open-artifact/config.json
+```
+
+Only your user can read this file. Open it locally to find your login. The installer does not print your credentials.
+
+Open [http://localhost:3000](http://localhost:3000) and sign in, then [connect your AI client](/docs/connect/).
+
+If `open-artifact` is not on your PATH, use `~/.local/bin/open-artifact` in the commands below.
+
+## Where things live
+
+| Path | Contents |
+| --- | --- |
+| `~/.local/bin/open-artifact` | Launcher and service commands |
+| `~/.config/open-artifact/config.json` | Login, API token, network, and storage settings |
+| `~/.local/share/open-artifact/current` | Link to the active runtime |
+| `~/.local/share/open-artifact/versions/` | Installed runtime versions |
+| `~/.local/share/open-artifact/data/` | Code versions, assets, and databases |
+
+Edit the config file, then restart the service. [Configuration reference](/docs/configuration/).
+
+## Manage the service
+
+```sh
+open-artifact service status
+open-artifact service restart
+open-artifact service stop
+open-artifact service start
+```
+
+On Linux, read logs with `journalctl --user -u open-artifact`. On macOS, logs are in `~/.local/share/open-artifact/logs/server.log`.
+
+If Linux refuses to enable lingering, ask the machine’s administrator to allow it for your user, then run `open-artifact service install`. The installer reports this as a failure; it does not claim the service is running.
+
+## Update or remove
+
+Run the install command again to update. It preserves your config and artifact data, and retains the previous runtime in `versions/`. Back up your data before updating. You can remove older runtime directories once you have checked the new version; keep the directory pointed to by `current`.
+
+To install a specific release:
+
+```sh
+curl -fsSL https://openartifact.sh/install.sh | OPEN_ARTIFACT_VERSION=v0.1.0 bash
+```
+
+To remove the background service:
+
+```sh
+open-artifact service uninstall
+```
+
+This keeps your data and configuration. Remove the paths listed above only if you also want to delete that installation and its artifacts.
+
+## Network access
+
+Local installation accepts only loopback requests by default. It also rejects forwarded requests and non-local Host headers. A cloud AI client or someone on another computer cannot connect in this mode.
+
+For outside access, set `allow_outside_requests` to `true`, choose a reachable host, and set `public_url` to your HTTPS origin. Put a TLS reverse proxy in front of the server. [See the settings](/docs/configuration/#outside-access), or [deploy with Railway](/docs/railway/) for a hosted server.
+
+## Inspect the release
+
+You can read [the installer source](https://github.com/dusanstanojeviccs/open-artifact/blob/main/scripts/install.sh) before running it. Archives and checksums are on [GitHub Releases](https://github.com/dusanstanojeviccs/open-artifact/releases). Release archives also have GitHub build attestations; with the GitHub CLI, verify a downloaded archive using `gh attestation verify ARCHIVE.tar.gz --repo dusanstanojeviccs/open-artifact`.
+
+For a manual foreground installation, set `OPEN_ARTIFACT_NO_SERVICE=1` when running the installer. Custom destinations are available through `OPEN_ARTIFACT_INSTALL_DIR`, `OPEN_ARTIFACT_CONFIG_DIR`, and `OPEN_ARTIFACT_BIN_DIR`.

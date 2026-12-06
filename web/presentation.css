@@ -1,0 +1,236 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #17191c;
+  color: #f5f3ed;
+  font-family: Arial, sans-serif;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid #ff6779;
+  outline-offset: 4px;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.oa-presentation {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.oa-deck-stage {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  min-height: 0;
+}
+.oa-slide {
+  width: min(100%, 1100px);
+  min-height: 400px;
+  aspect-ratio: 16/9;
+  background: #f3f0e7;
+  color: #292b29;
+  padding: clamp(24px, 5vw, 64px);
+  border: 1px solid #53554c;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: auto;
+  position: relative;
+}
+.oa-slide-number {
+  font: 11px monospace;
+  letter-spacing: 1px;
+  color: #66695d;
+  margin: 0 0 24px;
+}
+.oa-slide h1 {
+  font-size: clamp(24px, 4.2vw, 56px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -1.5px;
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
+}
+.oa-slide-body {
+  font-size: clamp(16px, 2vw, 25px);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  margin: 0 0 24px;
+  overflow-wrap: anywhere;
+}
+.oa-slide li {
+  font-size: clamp(16px, 1.8vw, 22px);
+  line-height: 1.6;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.oa-slide ul {
+  margin: 0;
+  padding-left: 22px;
+}
+.oa-layout-cover {
+  background: #e8e4d8;
+  border-top: 5px solid #c54845;
+}
+.oa-layout-cover h1 {
+  font-size: clamp(32px, 5.3vw, 72px);
+  max-width: 900px;
+}
+.oa-slide-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 32px;
+  margin-top: 12px;
+}
+.oa-slide-columns > section {
+  border-top: 1px solid #9a9f8c;
+  padding-top: 20px;
+  overflow-wrap: anywhere;
+}
+.oa-slide-columns h2 {
+  font-size: 20px;
+  font-weight: 500;
+  margin: 0 0 14px;
+}
+.oa-slide-columns p {
+  font-size: 17px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.oa-slide-image {
+  display: flex;
+  justify-content: center;
+  min-height: 100px;
+  max-height: 340px;
+}
+.oa-slide-image img {
+  max-width: 100%;
+  object-fit: contain;
+  max-height: 340px;
+}
+.oa-presentation-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 24px;
+  border-top: 1px solid #3c3e42;
+  font-size: 13px;
+  gap: 15px;
+}
+.oa-presentation-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.oa-presentation-controls button {
+  border: 1px solid #62656b;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  padding: 9px 13px;
+  min-height: 40px;
+}
+.oa-presentation-controls button:hover {
+  background: #303338;
+}
+.oa-presentation-controls [role="status"] {
+  min-width: 55px;
+  text-align: center;
+}
+.oa-slide-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 18px;
+  width: min(100%, 1100px);
+}
+.oa-slide-overview button {
+  aspect-ratio: 16/9;
+  background: #e8e4d8;
+  color: #292b29;
+  border: 2px solid transparent;
+  text-align: left;
+  padding: 20px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.oa-slide-overview button[aria-current] {
+  border-color: #ff354b;
+}
+.oa-slide-overview small {
+  display: block;
+  color: #65695d;
+  margin-bottom: 16px;
+}
+.oa-slide-overview strong {
+  font-weight: 500;
+  font-size: 18px;
+}
+.oa-speaker-notes {
+  padding: 18px 24px;
+  border-top: 1px solid #3c3e42;
+  max-height: 40vh;
+  overflow: auto;
+}
+.oa-speaker-notes h2 {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+.oa-speaker-notes p {
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oa-speaker-notes small {
+  color: #b4b8c0;
+  font-size: 12px;
+}
+.oa-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+@media (max-width: 600px) {
+  .oa-deck-stage {
+    padding: 12px;
+  }
+  .oa-slide {
+    min-height: 350px;
+    aspect-ratio: auto;
+    padding: 24px;
+  }
+  .oa-slide-columns {
+    gap: 16px;
+  }
+  .oa-presentation-controls {
+    padding: 12px;
+    gap: 7px;
+    font-size: 11px;
+  }
+  .oa-presentation-controls > div {
+    gap: 7px;
+  }
+  .oa-presentation-controls button {
+    padding: 9px;
+    min-width: 40px;
+  }
+  .oa-presentation-controls [role="status"] {
+    min-width: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}

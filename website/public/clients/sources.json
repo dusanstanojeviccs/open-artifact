@@ -1,0 +1,22 @@
+{
+  "claude": {
+    "source": "https://claude.com/",
+    "asset": "Official Claude wordmark SVG",
+    "owner": "Anthropic"
+  },
+  "codex": {
+    "source": "https://developers.openai.com/codex/",
+    "asset": "Official OpenAI mark, displayed with the Codex product name",
+    "owner": "OpenAI"
+  },
+  "cursor": {
+    "source": "https://cursor.com/brand",
+    "asset": "LOCKUP_HORIZONTAL_2D_DARK.svg from the official brand asset archive",
+    "owner": "Anysphere"
+  },
+  "opencode": {
+    "source": "https://opencode.ai/brand",
+    "asset": "opencode-wordmark-simple-dark.svg",
+    "owner": "OpenCode"
+  }
+}

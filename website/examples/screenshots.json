@@ -1,0 +1,114 @@
+[
+  {
+    "id": "workspace-overview",
+    "group": "Application",
+    "name": "Studio overview",
+    "description": "Projects, tasks, and team capacity in one app.",
+    "desktop": {
+      "src": "/screenshots/workspace-overview-desktop.png",
+      "width": 1280,
+      "height": 873
+    },
+    "mobile": {
+      "src": "/screenshots/workspace-overview-mobile.png",
+      "width": 390,
+      "height": 1166
+    }
+  },
+  {
+    "id": "workspace-projects",
+    "group": "Application",
+    "name": "Project board",
+    "description": "A second page in the same app, with tasks that save as you work.",
+    "desktop": {
+      "src": "/screenshots/workspace-projects-desktop.png",
+      "width": 1280,
+      "height": 874
+    },
+    "mobile": {
+      "src": "/screenshots/workspace-projects-mobile.png",
+      "width": 390,
+      "height": 1539
+    }
+  },
+  {
+    "id": "workspace-people",
+    "group": "Application",
+    "name": "Team directory",
+    "description": "The third page: people, their focus, and weekly availability.",
+    "desktop": {
+      "src": "/screenshots/workspace-people-desktop.png",
+      "width": 1280,
+      "height": 909
+    },
+    "mobile": {
+      "src": "/screenshots/workspace-people-mobile.png",
+      "width": 390,
+      "height": 1018
+    }
+  },
+  {
+    "id": "decision",
+    "group": "UI decision picker",
+    "name": "Choose a direction",
+    "description": "Compare three designs, choose one, and save feedback for your AI.",
+    "desktop": {
+      "src": "/screenshots/decision-desktop.png",
+      "width": 1280,
+      "height": 854
+    },
+    "mobile": {
+      "src": "/screenshots/decision-mobile.png",
+      "width": 390,
+      "height": 1781
+    }
+  },
+  {
+    "id": "presentation-cover",
+    "group": "Presentation",
+    "name": "Room to work",
+    "description": "A presentation with three slides, speaker notes, and keyboard navigation.",
+    "desktop": {
+      "src": "/screenshots/presentation-cover-desktop.png",
+      "width": 1280,
+      "height": 837
+    },
+    "mobile": {
+      "src": "/screenshots/presentation-cover-mobile.png",
+      "width": 390,
+      "height": 699
+    }
+  },
+  {
+    "id": "presentation-process",
+    "group": "Presentation",
+    "name": "From noise to focus",
+    "description": "Turn your notes into a deck you can step through and revise.",
+    "desktop": {
+      "src": "/screenshots/presentation-process-desktop.png",
+      "width": 1280,
+      "height": 837
+    },
+    "mobile": {
+      "src": "/screenshots/presentation-process-mobile.png",
+      "width": 390,
+      "height": 699
+    }
+  },
+  {
+    "id": "presentation-close",
+    "group": "Presentation",
+    "name": "Make space for the work",
+    "description": "The closing slide. Every slide and its notes belong to the same artifact.",
+    "desktop": {
+      "src": "/screenshots/presentation-close-desktop.png",
+      "width": 1280,
+      "height": 837
+    },
+    "mobile": {
+      "src": "/screenshots/presentation-close-mobile.png",
+      "width": 390,
+      "height": 699
+    }
+  }
+]

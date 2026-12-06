@@ -1,0 +1,90 @@
+use crate::{
+    error::{Error, Result},
+    service::App,
+    store::{Actor, hash},
+};
+use axum::{
+    Json,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
+use serde_json::json;
+use subtle::ConstantTimeEq;
+
+pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get("cookie")?
+        .to_str()
+        .ok()?
+        .split(';')
+        .filter_map(|s| s.trim().split_once('='))
+        .find(|(k, _)| *k == name)
+        .map(|(_, v)| v.into())
+}
+pub fn equal(a: &str, b: &str) -> bool {
+    bool::from(hash(a).as_bytes().ct_eq(hash(b).as_bytes()))
+}
+pub async fn owner(app: &App, headers: &HeaderMap) -> Result<Actor> {
+    if let Some(bearer) = headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "))
+    {
+        if equal(bearer, &app.config.api_token) {
+            return Ok(Actor::owner(&app.config.username));
+        }
+        return Err(Error::unauthorized());
+    }
+    if let Some(t) = cookie(headers, "oa_owner")
+        && app.blocking(move |s| s.owner_session(&t)).await?
+    {
+        return Ok(Actor::owner(&app.config.username));
+    }
+    Err(Error::unauthorized())
+}
+pub async fn actor(app: &App, headers: &HeaderMap, id: &str) -> Result<Actor> {
+    // A named share takes precedence within that artifact, even in an owner's browser.
+    if let Some(t) = cookie(headers, &format!("oa_share_{}", crate::store::uuid(id)?)) {
+        let id = id.to_owned();
+        return app.blocking(move |s| s.share_session(&t, &id)).await;
+    }
+    owner(app, headers).await
+}
+pub fn session_response(
+    app: &App,
+    name: &str,
+    path: &str,
+    token: &str,
+    data: serde_json::Value,
+) -> Response {
+    let secure = if app.config.secure() { "; Secure" } else { "" };
+    let cookie =
+        format!("{name}={token}; Path={path}; HttpOnly; SameSite=Strict; Max-Age=604800{secure}");
+    ([("set-cookie", cookie)], Json(data)).into_response()
+}
+pub fn throttle(app: &App) -> Result<()> {
+    let mut attempts = app.login_attempts.lock().map_err(Error::internal)?;
+    attempts.retain(|t| t.elapsed().as_secs() < 60);
+    if attempts.len() >= 30 {
+        return Err(Error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many sign-in attempts; wait a minute".into(),
+        ));
+    }
+    attempts.push(std::time::Instant::now());
+    Ok(())
+}
+pub async fn login(app: App, username: String, password: String) -> Result<Response> {
+    throttle(&app)?;
+    if !(equal(&username, &app.config.username) & equal(&password, &app.config.password)) {
+        return Err(Error::unauthorized());
+    }
+    let token = app.blocking(|s| s.session(None)).await?;
+    Ok(session_response(
+        &app,
+        "oa_owner",
+        "/",
+        &token,
+        json!({"name":app.config.username}),
+    ))
+}

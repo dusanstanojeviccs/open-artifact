@@ -1,0 +1,502 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { request as httpRequest } from "node:http";
+import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+
+test(
+  "library, built-in presentations, configured limits and local-only boundary",
+  { timeout: 120000 },
+  async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "oa-features-"));
+    const socket = createServer();
+    await new Promise((r) => socket.listen(0, "127.0.0.1", r));
+    const port = socket.address().port;
+    await new Promise((r) => socket.close(r));
+    const origin = `http://127.0.0.1:${port}`,
+      token = randomBytes(32).toString("hex"),
+      password = randomBytes(20).toString("hex");
+    const env = {
+      ...process.env,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      PUBLIC_URL: origin,
+      DATA_DIR: dir,
+      ARTIFACT_USERNAME: "Owner",
+      ARTIFACT_PASSWORD: password,
+      ARTIFACT_API_TOKEN: token,
+      ALLOW_OUTSIDE_REQUESTS: "false",
+      MAX_ARTIFACT_BYTES: "8388608",
+      MAX_ASSET_BYTES: "1024",
+    };
+    let server,
+      browser,
+      logs = "";
+    async function boot() {
+      server = spawn(resolve("target/debug/open-artifact"), [], {
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      server.stderr.on("data", (d) => (logs += d));
+      server.stdout.on("data", (d) => (logs += d));
+      for (let i = 0; i < 100; i++) {
+        if (server.exitCode !== null) throw Error(logs);
+        try {
+          if ((await fetch(origin + "/healthz")).ok) return;
+        } catch {}
+        await delay(50);
+      }
+      throw Error(logs);
+    }
+    async function stop() {
+      if (server?.exitCode === null) {
+        const exited = new Promise((r) => server.once("exit", r));
+        server.kill("SIGTERM");
+        await exited;
+      }
+    }
+    t.after(async () => {
+      await browser?.close();
+      await stop();
+      await rm(dir, { recursive: true, force: true });
+    });
+    async function request(path, body, headers = {}) {
+      return fetch(origin + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+          ...headers,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    }
+    async function call(name, args = {}) {
+      const r = await request("/api/tools/" + name, args),
+        data = await r.json();
+      assert.equal(r.status, 200, JSON.stringify(data));
+      return data;
+    }
+    await boot();
+    let deck, app, shared;
+    const slides = [
+      {
+        layout: "cover",
+        title: "Project review",
+        body: "Work from this week",
+        notes: "Shared speaker note",
+      },
+      {
+        layout: "columns",
+        title: "What changed",
+        columns: [
+          { title: "Shipped", body: "Library search" },
+          { title: "Next", body: "Try it together" },
+        ],
+      },
+      {
+        title: "Next steps",
+        bullets: ["Review the work", "Share your feedback"],
+      },
+    ];
+    await t.test(
+      "local-only mode rejects remote Host and forwarded requests before authentication",
+      async () => {
+        const rawStatus = await new Promise((resolve, reject) => {
+          const r = httpRequest(
+            origin + "/healthz",
+            { headers: { Host: "attacker.example" } },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode);
+            },
+          );
+          r.on("error", reject);
+          r.end();
+        });
+        assert.equal(rawStatus, 403);
+        assert.equal(
+          (
+            await request("/healthz", null, {
+              "X-Forwarded-For": "203.0.113.1",
+            })
+          ).status,
+          403,
+        );
+        assert.equal(
+          (await request("/healthz", null, { Forwarded: "for=203.0.113.1" }))
+            .status,
+          403,
+        );
+        assert.equal(
+          (await request("/healthz", null, { Host: `localhost:${port}` }))
+            .status,
+          200,
+        );
+      },
+    );
+    await t.test(
+      "presentation type accepts slides and rejects executable overrides or foreign images",
+      async () => {
+        const types = await call("list_artifact_types");
+        assert.match(JSON.stringify(types), /presentation/);
+        deck = await call("create_artifact", {
+          kind: "presentation",
+          title: "Weekly review",
+          slides,
+        });
+        app = await call("create_artifact", {
+          title: "Tasks",
+          source: "export default function App(){return <h1>Tasks</h1>}",
+        });
+        for (const args of [
+          { slides: [] },
+          { slides: [{ title: "Bad", layout: "unknown" }] },
+          { slides: [{ title: "Bad", layout: "image" }] },
+          { slides: [{ title: "x", unexpected: "y" }] },
+          { slides, source: "export default ()=>null" },
+          {
+            slides,
+            actions: { x: { source: "return state", input_schema: {} } },
+          },
+          { slides, css: "body{}" },
+          { slides, components: { "lib/a.js": "export const x=1" } },
+        ]) {
+          const r = await request("/api/tools/create_artifact", {
+            title: "Invalid",
+            kind: "presentation",
+            ...args,
+          });
+          assert.equal(r.status, 400, await r.text());
+        }
+        for (const args of [
+          { source: "export default ()=>null" },
+          { components: { "lib/a.js": "export const x=1" } },
+          {
+            slides: [{ title: "Foreign image", image_asset_id: randomUUID() }],
+          },
+        ])
+          assert.equal(
+            (
+              await request("/api/tools/update_artifact", {
+                artifact_id: deck.artifact_id,
+                expected_version: 1,
+                ...args,
+              })
+            ).status,
+            400,
+          );
+        assert.equal(
+          (
+            await request("/api/tools/register_action", {
+              artifact_id: deck.artifact_id,
+              expected_version: 1,
+              name: "bad",
+              source: "return state;",
+              input_schema: {},
+            })
+          ).status,
+          400,
+        );
+        const saved = await call("get_artifact", {
+          artifact_id: deck.artifact_id,
+        });
+        assert.equal(saved.version, 1);
+        assert.deepEqual(saved.spec.actions, {});
+        assert.deepEqual(saved.component_files, []);
+      },
+    );
+    await t.test(
+      "asset limit is exact; successful images work only in their artifact",
+      async () => {
+        // 1025 is the base64 rounding boundary, so decoded size must also be checked.
+        for (const size of [1025, 2000])
+          assert.equal(
+            (
+              await request("/api/tools/upload_asset", {
+                artifact_id: deck.artifact_id,
+                expected_version: 1,
+                name: "large.png",
+                mime: "image/png",
+                data_base64: Buffer.alloc(size).toString("base64"),
+              })
+            ).status,
+            413,
+          );
+        const png =
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uUAAAAASUVORK5CYII=";
+        const asset = await call("upload_asset", {
+          artifact_id: deck.artifact_id,
+          expected_version: 1,
+          name: "sample.png",
+          mime: "image/png",
+          data_base64: png,
+        });
+        await call("update_artifact", {
+          artifact_id: deck.artifact_id,
+          expected_version: 2,
+          slides: [
+            ...slides,
+            {
+              layout: "image",
+              title: "Sample image",
+              image_asset_id: asset.asset.id,
+              image_alt: "Sample pixel",
+            },
+          ],
+        });
+        assert.equal(
+          (
+            await request(
+              `/api/artifacts/${app.artifact_id}/assets/${asset.asset.id}`,
+            )
+          ).status,
+          404,
+        );
+        shared = await call("create_share", {
+          artifact_id: deck.artifact_id,
+          name: "Casey",
+          can_edit: false,
+        });
+        const r = await fetch(
+          `${origin}/api/shares/${shared.share_id}/redeem`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Origin: origin },
+            body: JSON.stringify({ code: shared.code }),
+          },
+        );
+        assert.equal(r.status, 200);
+        const cookie = r.headers.get("set-cookie").split(";")[0];
+        assert.equal(
+          (
+            await fetch(origin + "/api/tools/pin_artifact", {
+              method: "POST",
+              headers: {
+                Cookie: cookie,
+                Origin: origin,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                artifact_id: deck.artifact_id,
+                pinned: true,
+              }),
+            })
+          ).status,
+          401,
+        );
+      },
+    );
+    browser = await chromium.launch({
+      headless: true,
+      ...(existsSync("/usr/bin/chromium")
+        ? { executablePath: "/usr/bin/chromium" }
+        : {}),
+    });
+    const context = await browser.newContext({
+        viewport: { width: 1440, height: 1000 },
+      }),
+      page = await context.newPage(),
+      errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await mkdir("evals/results", { recursive: true });
+    await page.goto(origin);
+    await page.getByLabel("Username", { exact: true }).fill("Owner");
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Sign in →" }).click();
+    await t.test(
+      "library search and pins survive reload and server restart",
+      async () => {
+        await expect(
+          page.getByRole("heading", { name: "Artifacts", exact: true }),
+        ).toBeVisible();
+        await page
+          .getByLabel("Search artifacts", { exact: true })
+          .fill("weekLY");
+        await expect(page.locator(".artifact-card")).toHaveCount(1);
+        await page
+          .getByRole("button", { name: "Pin Weekly review", exact: true })
+          .click();
+        await expect(
+          page.getByRole("button", {
+            name: "Unpin Weekly review",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await stop();
+        await boot();
+        await page.reload();
+        await expect(
+          page.getByLabel("Search artifacts", { exact: true }),
+        ).toHaveValue("weekLY");
+        await expect(
+          page.getByRole("button", {
+            name: "Unpin Weekly review",
+            exact: true,
+          }),
+        ).toBeVisible();
+        await page.getByLabel("Search artifacts", { exact: true }).fill("");
+        await page.getByLabel("Pinned only").check();
+        await expect(page.locator(".artifact-card")).toHaveCount(1);
+        await page.getByLabel("Pinned only").uncheck();
+        await page.screenshot({
+          path: "evals/results/library.png",
+          fullPage: true,
+        });
+        const a = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+          .analyze();
+        assert.deepEqual(
+          a.violations.map((v) => ({
+            id: v.id,
+            nodes: v.nodes.map((n) => n.target),
+          })),
+          [],
+        );
+      },
+    );
+    await t.test(
+      "presentation controls, query routing, notes, fullscreen and history work",
+      async () => {
+        await page.goto(`${origin}/a/${deck.artifact_id}?keep=yes`);
+        const frame = page.frameLocator("iframe");
+        await expect(
+          frame.getByRole("heading", { name: "Project review", exact: true }),
+        ).toBeVisible();
+        await frame
+          .getByRole("button", { name: "Next slide", exact: true })
+          .click();
+        await expect(
+          frame.getByRole("heading", { name: "What changed", exact: true }),
+        ).toBeVisible();
+        assert.equal(new URL(page.url()).searchParams.get("keep"), "yes");
+        assert.equal(new URL(page.url()).searchParams.get("slide"), "2");
+        await page.reload();
+        await expect(
+          frame.getByRole("heading", { name: "What changed", exact: true }),
+        ).toBeVisible();
+        await frame.locator("h1").click();
+        await page.keyboard.press("End");
+        await expect(
+          frame.getByRole("heading", { name: "Sample image", exact: true }),
+        ).toBeVisible();
+        await expect(frame.getByAltText("Sample pixel")).toHaveJSProperty(
+          "naturalWidth",
+          1,
+        );
+        await expect(
+          frame.getByRole("button", { name: "Next slide", exact: true }),
+        ).toBeDisabled();
+        await page.keyboard.press("Home");
+        await expect(
+          frame.getByRole("heading", { name: "Project review", exact: true }),
+        ).toBeVisible();
+        await frame.getByRole("button", { name: "Notes", exact: true }).click();
+        await expect(
+          frame.getByText("Shared speaker note", { exact: true }),
+        ).toBeVisible();
+        await frame
+          .getByRole("button", { name: "All slides", exact: true })
+          .click();
+        await page.keyboard.press("Escape");
+        await expect(
+          frame.getByRole("button", { name: "All slides", exact: true }),
+        ).toBeFocused();
+        await expect(
+          frame.getByRole("heading", { name: "Project review", exact: true }),
+        ).toBeVisible();
+        await frame
+          .getByRole("button", { name: "All slides", exact: true })
+          .click();
+        await frame.getByRole("button", { name: /03 Next steps/ }).click();
+        await expect(
+          frame.getByRole("heading", { name: "Next steps", exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole("button", { name: "Fullscreen", exact: true })
+          .click();
+        await expect(
+          page.getByRole("button", { name: "Exit fullscreen", exact: true }),
+        ).toBeVisible();
+        assert.equal(
+          await page.evaluate(() =>
+            document.fullscreenElement?.classList.contains("viewer"),
+          ),
+          true,
+        );
+        await page
+          .getByRole("button", { name: "Exit fullscreen", exact: true })
+          .click();
+        await page.goBack();
+        await expect(
+          frame.getByRole("heading", { name: "Project review", exact: true }),
+        ).toBeVisible();
+        await page.goto(`${origin}/a/${deck.artifact_id}?__version=1&slide=4`);
+        await expect(
+          frame.getByRole("heading", { name: "Project review", exact: true }),
+        ).toBeVisible();
+        await expect(frame.locator("[role=status]")).toContainText("1 / 3");
+        await page.goto(`${origin}/a/${deck.artifact_id}?slide=2`);
+        await expect(
+          frame.getByRole("heading", { name: "What changed", exact: true }),
+        ).toBeVisible();
+        await page.screenshot({
+          path: "evals/results/presentation.png",
+          fullPage: true,
+        });
+        for (const width of [375, 768]) {
+          await page.setViewportSize({ width, height: 844 });
+          assert.ok(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth + 1,
+            ),
+          );
+          assert.ok(
+            await frame
+              .locator("html")
+              .evaluate((el) => el.scrollWidth <= innerWidth + 1),
+          );
+          await page.screenshot({
+            path: `evals/results/presentation-${width}.png`,
+            fullPage: true,
+          });
+        }
+        assert.deepEqual(errors, []);
+      },
+    );
+    await t.test(
+      "shared viewer sees recipient name and has presentation controls without authoring access",
+      async () => {
+        const guest = await browser.newPage();
+        await guest.goto(`${origin}/s/${shared.share_id}`);
+        await guest.getByLabel("Access code").fill(shared.code);
+        await guest.getByRole("button", { name: "Open artifact →" }).click();
+        await expect(guest.locator(".identity")).toContainText("Casey");
+        await expect(
+          guest.getByRole("button", { name: "Fullscreen", exact: true }),
+        ).toBeVisible();
+        await guest
+          .frameLocator("iframe")
+          .getByRole("button", { name: "Next slide", exact: true })
+          .click();
+        await expect(
+          guest
+            .frameLocator("iframe")
+            .getByRole("heading", { name: "What changed", exact: true }),
+        ).toBeVisible();
+        await expect(
+          guest.getByRole("button", { name: "Share ↗" }),
+        ).toHaveCount(0);
+        await guest.close();
+      },
+    );
+  },
+);

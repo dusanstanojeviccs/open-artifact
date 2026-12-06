@@ -1,0 +1,40 @@
+# Get help
+
+Start with the checks below. If the problem continues, open an issue with the steps needed to reproduce it.
+
+## Check common problems
+
+| Symptom | First thing to check |
+| --- | --- |
+| Login or actions fail with an origin error | `PUBLIC_URL` must exactly match the browser’s origin |
+| Your AI cannot find tools | Transport, `/mcp` URL, and bearer header; try the stdio adapter |
+| A component import fails | Use the shipped package list or artifact-local source files |
+| An edit returns 409 | Fetch the current version/state and reconcile the change |
+| Data disappeared after restart | Confirm the same persistent `/data` volume is mounted |
+| A share no longer works | Check whether it was revoked or the wrong code was entered |
+
+
+## Report a bug
+
+[Open a bug report](https://github.com/dusanstanojeviccs/open-artifact/issues/new?template=bug_report.yml) and include:
+
+- What you were trying to do.
+- What you expected, and what actually happened.
+- The smallest steps that reproduce it.
+- Your operating system, browser, deployment method, and server commit or image tag.
+- Relevant error messages or a screenshot, with private information removed.
+
+For an artifact problem, a minimal App source, action, and synthetic starting state can be more useful than a screenshot alone.
+
+## Suggest an improvement
+
+[Open a feature request](https://github.com/dusanstanojeviccs/open-artifact/issues/new?template=feature_request.yml). Start with the problem you want to solve and who it affects. Describe the workflow you would like, and any workaround you use today.
+
+## Remove private information
+
+Do not post `.env`, API tokens, passwords, access codes, session cookies, or private saved state. Redact logs and screenshots before uploading them. If you already exposed a credential, rotate it; changing an owner credential revokes owner sessions at restart. Revoke exposed shares separately.
+
+For a security vulnerability, use [GitHub’s private vulnerability reporting](https://github.com/dusanstanojeviccs/open-artifact/security/advisories/new) if the repository has it enabled. If it is unavailable, open a public issue asking for a private reporting channel without including exploit details or secrets.
+
+
+You can also [browse all issues](https://github.com/dusanstanojeviccs/open-artifact/issues) to see whether someone has found the same problem.

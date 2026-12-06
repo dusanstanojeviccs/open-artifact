@@ -1,0 +1,117 @@
+<a href="https://openartifact.sh"><img src="website/public/readme-banner.svg" alt="Open Artifact — Small apps to use and share." width="1200" /></a>
+
+<p align="center">
+  <a href="https://openartifact.sh"><strong>Website</strong></a> ·
+  <a href="https://openartifact.sh/docs/">Documentation</a> ·
+  <a href="https://openartifact.sh/docs/quickstart/">Quickstart</a> ·
+  <a href="https://openartifact.sh/docs/examples/">Examples</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
+
+Open Artifact is an open-source server for small apps created by AI. These apps are called artifacts. They can be project boards, design pickers, presentations, or tools for working with data.
+
+Your AI creates an app through MCP and returns a link. You can use the app, save changes, and share it with other people. For example, you can compare designs, record a choice, and let your AI read that feedback for the next version. The app and its saved work stay available after the conversation.
+
+Each artifact has its own SQLite database, assets, and code versions. React, Tailwind, Lucide, and 56 editable shadcn components ship locally with the server. Shares have individual access codes and can allow viewing or editing.
+
+## Why I’m making this
+
+I like artifacts in Claude Code because I can work with what the AI made and show it to someone else. I’m building Open Artifact so I can do the same with other models and clients, and host the apps myself.
+
+Connect through MCP from Claude, Codex, Cursor, OpenCode, or another compatible client.
+
+## Running the server
+
+**Local install — Linux and macOS**
+
+```sh
+curl -fsSL https://openartifact.sh/install.sh | bash
+```
+
+Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It generates your login and API token in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
+
+**Docker**
+
+Create a private `.env` file with `ARTIFACT_USERNAME`, `ARTIFACT_PASSWORD` (at least 12 characters), `ARTIFACT_API_TOKEN` (a random secret of at least 32 characters), and `PUBLIC_URL=http://localhost:3000`. Then run:
+
+```sh
+docker run -d --name open-artifact \
+  -p 127.0.0.1:3000:3000 \
+  --env-file .env \
+  -e ALLOW_OUTSIDE_REQUESTS=true \
+  -e HOST=0.0.0.0 -e DATA_DIR=/data \
+  -v open-artifact-data:/data \
+  --restart unless-stopped \
+  dusanstanojeviccs/open-artifact:latest
+```
+
+Open **http://localhost:3000**. Docker accepts connections through its network; this command exposes the port only on your computer. The named volume keeps your artifacts when the container is replaced. Release images are built for amd64 and arm64; the release workflow signs their digests with Cosign and attaches build provenance and an SBOM.
+
+[Local installation](https://openartifact.sh/docs/local/) · [Docker & signature verification](https://openartifact.sh/docs/quickstart/) · [Railway tutorial](https://openartifact.sh/docs/railway/)
+
+**Configuration**
+
+CLI flags override environment variables, which override a JSON config file. Configure outside access, data location, login, API token, and size limits. Code, assets, and each artifact’s SQLite database live under the data directory. Defaults: 256 MiB per artifact, 16 MiB per asset.
+
+```sh
+open-artifact --config ~/.config/open-artifact/config.json --port 3001
+open-artifact service status
+```
+
+[All settings and examples](https://openartifact.sh/docs/configuration/)
+
+## Find and share your work
+
+The library lists your apps and presentations. Search by name or type, and pin the ones you use often. Pins survive restarts.
+
+A built-in presentation type provides slide navigation, keyboard shortcuts, an overview, shared notes, and fullscreen. Your AI supplies the slides. Custom apps keep their editable React and shadcn components.
+
+## Connecting an AI client
+
+Add a **Streamable HTTP MCP** server in your client:
+
+| Setting | Value |
+| --- | --- |
+| URL | `http://localhost:3000/mcp`, or your public server URL plus `/mcp` |
+| Header | `Authorization: Bearer YOUR_API_TOKEN` |
+
+A cloud-hosted client needs a public HTTPS address. The API token grants owner access; keep it in your client’s private settings.
+
+The MCP server includes the building skill. Older clients can also install [skills/build-artifact](skills/build-artifact), and clients that launch local processes can use the dependency-free [stdio adapter](scripts/mcp-stdio.mjs).
+
+[Client configuration and troubleshooting](https://openartifact.sh/docs/connect/)
+
+## Example requests
+
+> “Build a studio workspace with Overview, Projects, and People pages. Let me check off tasks and save the changes.”
+
+> “Show me three UI directions for this website. Let me choose one and save feedback for the next iteration.”
+
+> “Turn these notes into a three-slide presentation using the built-in presentation type.”
+
+[See real artifact screenshots](https://openartifact.sh/#examples)
+
+## Code structure
+
+| Folder | What lives there |
+| --- | --- |
+| `src/` | Rust server, MCP, authentication, SQLite, and bounded action runtime |
+| `web/` | Artifact library, viewer, sandbox, and React SDK |
+| `ui/` | Vendored, editable shadcn source and local theme |
+| `skills/` | The authoring guide shipped with the MCP server |
+| `evals/` | Protocol, browser, isolation, and offline-container checks |
+| `website/` | Independent Next.js/Nextra static website and all public documentation |
+
+Artifacts have separate files and databases. Frontends use sandboxed iframes; actions run in a restricted JavaScript runtime. All authorized viewers can read an artifact’s entire saved state. This is a single-owner server with limited share recipients, not public multi-tenant code hosting.
+
+[How MCP, state, versions, and isolation work](https://openartifact.sh/docs/how-it-works/)
+
+## Development
+
+The contributing guide covers local development, tests, and pull requests. Bugs and feature requests are tracked on GitHub.
+
+[Contributing](https://openartifact.sh/docs/contributing/) · [Open an issue](https://github.com/dusanstanojeviccs/open-artifact/issues/new/choose) · [Website development & Cloudflare](https://openartifact.sh/docs/website/)
+
+Run `npm run check` for the server checks. In `website/`, run `npm ci`, `npm run build`, and `npm run preview` to open the compiled site at **http://localhost:3100**.
+
+Licensed under [MIT](LICENSE).

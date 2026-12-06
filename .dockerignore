@@ -1,0 +1,13 @@
+.git
+node_modules
+target
+dist
+data
+.env
+evals
+test-results
+playwright-report
+website
+
+release
+.config.local

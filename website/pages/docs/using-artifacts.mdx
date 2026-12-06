@@ -1,0 +1,59 @@
+# Work with artifacts
+
+Once you have [connected your AI](/docs/connect/), you can create an artifact from a conversation. Your AI builds it; you use it in a browser.
+
+## Find an artifact
+
+The library lists all your apps and presentations. Search by name or type. Pin an artifact to keep it at the top, or select **Pinned only** to show your pinned work. Pins are saved on the server and survive restarts.
+
+[Presentations](/docs/presentations/) have built-in slide navigation, keyboard controls, notes, and fullscreen. Your AI only needs to create or edit the slides.
+
+## Create an artifact
+
+1. Tell your AI to use Open Artifact.
+2. Describe the app, who will use it, and what it should save.
+3. Open the artifact link your AI returns. Sign in with your server login if asked.
+
+For example:
+
+> Use Open Artifact to build a project board. Add Overview, Projects, and People pages. Let me check off tasks and save those changes. Make it work on my phone.
+
+Start with one clear task. You can add more once the first version works.
+
+## Use and save changes
+
+Use the controls inside the artifact. The app decides when to save: a task may save when you check it off, while a form may have a Save button. Wait for the save to finish before closing it.
+
+Reload the page to check that the change stayed. If an app does not save something you expected, ask your AI to add that behavior.
+
+An artifact can have several views. Tabs and pages use query parameters, so you can bookmark a view and use your browser’s Back and Forward buttons.
+
+## Change an artifact
+
+Give your AI the existing artifact link or ID and describe the change:
+
+> Keep the project data. Make the layout more compact and add a view for completed tasks.
+
+The AI can change the layout, styles, components, and actions. Each code update creates a version. Existing saved data stays in place unless an action changes it.
+
+Use the version selector in the artifact viewer to inspect earlier code. Historical previews show the current data and disable actions. They do not restore an earlier copy of the data.
+
+## Share an artifact
+
+1. Open the artifact and select **Share**, or ask your AI to create a share.
+2. Enter the recipient’s name and choose whether they can make changes.
+3. Send that person the share link and its separate access code.
+
+The recipient enters the code to open the app. The name you assigned appears in the viewer. They do not need your owner login or API token.
+
+**People with access share the same data.** A read-only share can see it. An editable share can also run the app’s actions. Do not put private per-person information in a shared artifact.
+
+To remove access, revoke the share in the viewer or ask your AI to revoke it. This disables its code and existing sessions.
+
+## Fix an error
+
+Copy the error message and tell your AI what you did just before it appeared. Ask it to inspect the existing artifact and make a fix.
+
+If a save reports a conflict, refresh the app and review the latest data before trying again. Someone else may have changed it. Repeating an action without checking can apply the wrong change.
+
+For server, login, or connection problems, see [Get help](/docs/issues/).

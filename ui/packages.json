@@ -1,0 +1,7 @@
+[
+  "react", "react/jsx-runtime", "react/jsx-dev-runtime", "lucide-react", "radix-ui",
+  "@base-ui/react", "class-variance-authority", "clsx", "tailwind-merge",
+  "cmdk", "date-fns", "embla-carousel-react", "input-otp", "react-day-picker",
+  "react-hook-form", "@hookform/resolvers/zod", "react-resizable-panels",
+  "recharts", "sonner", "vaul", "zod"
+]

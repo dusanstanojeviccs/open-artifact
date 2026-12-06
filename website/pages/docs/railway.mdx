@@ -1,0 +1,69 @@
+# Deploy on Railway
+
+This gives your server a public HTTPS address, so your AI client and people you invite can reach it. You need a Railway account and a GitHub account. Hosting costs are billed by Railway.
+
+## 1. Connect the repository
+
+Fork [the Open Artifact repository](https://github.com/dusanstanojeviccs/open-artifact), then create a Railway project and connect your fork as a service.
+
+Keep the service’s root directory at the **repository root**. Railway builds the root `Dockerfile`. The `website/` folder is a separate documentation site and belongs on Cloudflare.
+
+The first deployment may fail until you add the required variables below. That is expected; there are no default login credentials.
+
+You can also create a service from the Docker Hub image `dusanstanojeviccs/open-artifact:latest` instead of connecting a fork. The remaining setup is the same.
+
+## 2. Add a data volume
+
+Add a volume to the service and set its mount path to:
+
+```text
+/data
+```
+
+This is essential. It keeps your apps and their data when the container is replaced. Without a volume, a redeploy loses them.
+
+Use **one replica**. Local SQLite databases and assets are not shared across replicas. You do not need a separate database service.
+
+## 3. Add your login and token
+
+In the service’s Variables tab, add:
+
+| Variable | What to enter |
+| --- | --- |
+| `ARTIFACT_USERNAME` | Your preferred login name |
+| `ARTIFACT_PASSWORD` | A unique password with at least 12 characters |
+| `ARTIFACT_API_TOKEN` | A random secret with at least 32 characters |
+| `PUBLIC_URL` | Your service’s exact HTTPS origin |
+
+Generate the API token with a password manager or `openssl rand -hex 32`. The Docker image enables `ALLOW_OUTSIDE_REQUESTS=true` (binding to `0.0.0.0`) and sets `DATA_DIR=/data`, and uses Railway’s supplied `PORT`.
+
+## 4. Set the public address
+
+In **Settings → Networking → Public Networking**, generate a domain. Set `PUBLIC_URL` to `https://` followed by that hostname, with no path or trailing slash, then redeploy.
+
+If Railway needs a successful initial deployment before generating a domain, temporarily use `PUBLIC_URL=https://setup.invalid`. Once the service is running, generate its domain, replace that value with the real origin, and redeploy before using it.
+
+For a custom domain, add it to the service, follow Railway’s DNS instructions, wait for HTTPS to become available, and update `PUBLIC_URL` again.
+
+## 5. Check it works
+
+Open the public domain and sign in. An empty artifact library means you are ready.
+
+The repository’s `railway.toml` configures the `/healthz` check, restart behavior, and one replica. You do not need a custom start command.
+
+Now [connect your AI](/docs/connect/) using your public address plus `/mcp`, for example `https://your-service.up.railway.app/mcp`.
+
+## 6. Check persistence before inviting anyone
+
+Ask your AI to create a small app that saves a value. Change that value, redeploy the service, and open the app again. The saved value should still be there.
+
+Set up volume backups and watch disk usage. Code versions and assets are kept until you manage the storage. To make a filesystem backup, stop writes and copy the entire `/data` directory, including SQLite WAL files. A service with a volume can have a brief interruption during deployment.
+
+## Troubleshoot a deployment
+
+- **The server exits immediately:** check that all four required variables are present and long enough.
+- **A request says the origin is wrong:** check `PUBLIC_URL` against the exact browser address, including `https://`.
+- **Data disappears after deploy:** check that the volume is attached to this service at `/data`.
+- **Your AI cannot connect:** confirm it supports Streamable HTTP with a bearer header. Otherwise use the [stdio adapter](/docs/connect/#clients-that-launch-a-local-mcp-process).
+
+See Railway’s official [Dockerfile guide](https://docs.railway.com/builds/dockerfiles), [volume guide](https://docs.railway.com/volumes), and [public networking guide](https://docs.railway.com/networking/public-networking) for platform settings.

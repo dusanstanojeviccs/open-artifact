@@ -1,0 +1,48 @@
+# Make a presentation
+
+Ask your AI to make a presentation using Open Artifact’s built-in presentation type. It supplies the slides. The server supplies the controls, so each deck works the same way.
+
+> “Turn these meeting notes into a five-slide presentation. Use the built-in presentation type and keep each slide brief.”
+
+## Present and navigate
+
+- Use **Previous** and **Next**, or the arrow keys and Page Up / Page Down.
+- Use **Home** for the first slide and **End** for the last.
+- Open **All slides** to jump to a slide.
+- Open **Notes** to read the slide’s notes. Everyone with access can read them.
+- Select **Fullscreen** in the viewer. Use **Exit fullscreen** or Escape to return.
+
+The slide number is in the URL, such as `?slide=3`. Reloading keeps your place, and the browser’s Back and Forward buttons work.
+
+To share a deck, create a named invitation with an access code. Read-only recipients can navigate and present it. They cannot change the slides.
+
+## Create through MCP
+
+This is the input to `create_artifact`:
+
+```json
+{
+  "kind": "presentation",
+  "title": "Project review",
+  "slides": [
+    {
+      "layout": "cover",
+      "title": "Project review",
+      "body": "What changed this week"
+    },
+    {
+      "title": "Completed",
+      "bullets": ["Added library search", "Tested saved changes"],
+      "notes": "Invite feedback on the new library."
+    }
+  ]
+}
+```
+
+Supported layouts are `cover`, `content`, `columns`, and `image`. A slide requires a title. It can also contain body text, bullets, notes, columns with titles and bodies, or an uploaded image. Decks can contain 1–100 slides.
+
+For an image slide, create the deck first, call `upload_asset`, then update the slides with that asset’s `image_asset_id` and descriptive `image_alt`. Images must belong to the same artifact.
+
+To edit, call `update_artifact` with the artifact ID, current `expected_version`, and replacement `slides`. Slide content and notes are versioned; older versions remain available in the version menu.
+
+Presentations accept title and slide content. Their React source, CSS, components, and controls are maintained by the server. For other interfaces, use the general app type with editable React and shadcn components.

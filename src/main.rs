@@ -1,0 +1,375 @@
+mod auth;
+mod components;
+mod config;
+mod error;
+mod mcp;
+mod presentation;
+mod sandbox;
+mod service;
+mod store;
+use crate::{
+    config::Config,
+    error::{Error, Result},
+    service::App,
+    store::{ActionCall, Store},
+};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
+use tokio::sync::Semaphore;
+
+#[tokio::main]
+async fn main() {
+    if std::env::args().any(|a| a == "--help" || a == "-h") {
+        print!("{}", config::HELP);
+        return;
+    }
+    if std::env::args().any(|a| a == "--version") {
+        println!("open-artifact {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "open_artifact=info,tower_http=info".into()),
+        )
+        .init();
+    if let Err(e) = run().await {
+        eprintln!("{}", e.1);
+        std::process::exit(1);
+    }
+}
+async fn run() -> Result<()> {
+    let config = Config::from_env()?;
+    if std::env::args().any(|a| a == "--check-config") {
+        println!("Configuration is valid");
+        return Ok(());
+    }
+    if !config.app_dir.join("dist/shell.js").is_file() {
+        return Err(Error::bad(
+            "Run npm ci && npm run build before starting the server",
+        ));
+    }
+    let app = App {
+        store: Store::new(config.data_dir.clone())?
+            .with_limits(config.max_artifact_bytes, config.max_asset_bytes),
+        config: Arc::new(config),
+        work: Arc::new(Semaphore::new(8)),
+        builds: Arc::new(Semaphore::new(2)),
+        login_attempts: Arc::new(Mutex::new(vec![])),
+    };
+    app.store
+        .bind_owner_credentials(&store::hash(&serde_json::to_string(&(
+            &app.config.username,
+            &app.config.password,
+            &app.config.api_token,
+        ))?))?;
+    let router = Router::new()
+        .route("/healthz", get(|| async { Json(json!({"status":"ok"})) }))
+        .route("/mcp", post(mcp::handle))
+        .route("/api/login", post(login).layer(DefaultBodyLimit::max(8192)))
+        .route("/api/logout", post(logout))
+        .route("/api/me", get(me))
+        .route("/api/artifacts", get(list))
+        .route("/api/tools/{name}", post(tool))
+        .route(
+            "/api/shares/{id}/redeem",
+            post(redeem).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route("/api/shares/{id}", delete(revoke))
+        .route("/api/artifacts/{id}", get(artifact))
+        .route("/api/artifacts/{id}/bundle", get(bundle))
+        .route(
+            "/api/artifacts/{id}/actions",
+            post(action).layer(DefaultBodyLimit::max(128 * 1024)),
+        )
+        .route("/api/artifacts/{id}/assets/{asset}", get(asset))
+        .route("/api/artifacts/{id}/shares", get(shares))
+        .route("/frame", get(frame))
+        .route("/static/{file}", get(static_file))
+        .route("/", get(index))
+        .route("/a/{id}", get(index))
+        .route("/s/{id}", get(index))
+        .layer(DefaultBodyLimit::max(
+            app.config.max_asset_bytes.saturating_mul(4) / 3 + 4 * 1024 * 1024,
+        ))
+        .layer(middleware::from_fn_with_state(app.clone(), guard))
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .with_state(app.clone());
+    let addr = std::net::SocketAddr::new(app.config.host.parse().unwrap(), app.config.port);
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
+    tracing::info!(%addr,"open-artifact ready");
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .map_err(Error::internal)
+}
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal handler");
+        tokio::select! {_ = tokio::signal::ctrl_c()=>{},_ = term.recv()=>{}}
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
+    if !app.config.allow_outside_requests {
+        let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>();
+        let host = req
+            .headers()
+            .get("host")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<http::uri::Authority>().ok());
+        if !peer.is_some_and(|p| p.0.ip().is_loopback())
+            || !host.is_some_and(|h| config::local_host(h.host()))
+            || req.headers().contains_key("forwarded")
+            || req.headers().contains_key("x-forwarded-for")
+            || req.headers().contains_key("x-forwarded-host")
+        {
+            return Error(
+                StatusCode::FORBIDDEN,
+                "This server accepts local requests only".into(),
+            )
+            .into_response();
+        }
+    }
+    if req.uri().path().starts_with("/api/") || req.uri().path() == "/mcp" {
+        let headers = req.headers();
+        if headers
+            .get("origin")
+            .is_some_and(|v| v.to_str().ok() != Some(&app.config.public_url))
+            || headers
+                .get("sec-fetch-site")
+                .is_some_and(|v| v == "cross-site")
+        {
+            return Error(StatusCode::FORBIDDEN, "Origin not allowed".into()).into_response();
+        }
+        // Authenticate before buffering large tool/asset-upload bodies or parsing JSON.
+        if (req.uri().path() == "/mcp" || req.uri().path().starts_with("/api/tools/"))
+            && let Err(e) = auth::owner(&app, headers).await
+        {
+            return e.into_response();
+        }
+        if req.method() != axum::http::Method::GET
+            && req.method() != axum::http::Method::HEAD
+            && headers.get("cookie").is_some()
+            && headers.get("authorization").is_none()
+            && headers.get("origin").and_then(|v| v.to_str().ok()) != Some(&app.config.public_url)
+        {
+            return Error(
+                StatusCode::FORBIDDEN,
+                "Cookie mutations require the configured Origin".into(),
+            )
+            .into_response();
+        }
+    }
+    let mut response = next.run(req).await;
+    let h = response.headers_mut();
+    h.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
+    h.insert("cache-control", HeaderValue::from_static("no-store"));
+    h.insert(
+        "x-robots-tag",
+        HeaderValue::from_static("noindex, nofollow"),
+    );
+    h.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+    if !h.contains_key("content-security-policy") {
+        h.insert("content-security-policy",HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"));
+    }
+    response
+}
+async fn login(State(app): State<App>, Json(data): Json<Value>) -> Result<Response> {
+    auth::login(
+        app,
+        service::string(&data, "username")?,
+        service::string(&data, "password")?,
+    )
+    .await
+}
+async fn logout(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
+    if let Some(token) = auth::cookie(&headers, "oa_owner") {
+        app.blocking(move |s| {
+            s.catalog()?.execute(
+                "DELETE FROM sessions WHERE token_hash=?1",
+                [store::hash(&token)],
+            )?;
+            Ok(())
+        })
+        .await?;
+    }
+    Ok((
+        [(
+            "set-cookie",
+            "oa_owner=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0",
+        )],
+        Json(json!({"ok":true})),
+    )
+        .into_response())
+}
+async fn me(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
+    Ok(Json(serde_json::to_value(
+        auth::owner(&app, &headers).await?,
+    )?))
+}
+async fn list(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.blocking(|s| s.list()).await?))
+}
+async fn tool(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(name): Path<String>,
+    Json(args): Json<Value>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.tool(&name, args).await?))
+}
+async fn redeem(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Json(args): Json<Value>,
+) -> Result<Response> {
+    auth::throttle(&app)?;
+    let code = service::string(&args, "code")?;
+    let (artifact_id, token) = app.blocking(move |s| s.redeem(&id, &code)).await?;
+    Ok(auth::session_response(
+        &app,
+        &format!("oa_share_{artifact_id}"),
+        &format!("/api/artifacts/{artifact_id}"),
+        &token,
+        json!({"artifact_id":artifact_id}),
+    ))
+}
+async fn revoke(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.blocking(move |s| s.revoke(&id)).await?))
+}
+fn version(query: &HashMap<String, String>) -> Result<Option<i64>> {
+    query
+        .get("version")
+        .map(|v| v.parse().map_err(|_| Error::bad("Invalid version")))
+        .transpose()
+}
+async fn artifact(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Json<Value>> {
+    let actor = auth::actor(&app, &headers, &id).await?;
+    let owner = actor.role == "owner" && q.get("view").is_none_or(|v| v != "runtime");
+    let v = version(&q)?;
+    let mut value = app.blocking(move |s| s.get(&id, v, owner)).await?;
+    value["actor"] = serde_json::to_value(&actor)?;
+    value["can_edit"] = json!(actor.role != "viewer" && v.is_none());
+    Ok(Json(value))
+}
+async fn bundle(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Response> {
+    auth::actor(&app, &headers, &id).await?;
+    let v = version(&q)?;
+    let (_, _, b) = app.blocking(move |s| s.snapshot(&id, v)).await?;
+    Ok(([("content-type", "text/plain; charset=utf-8")], b).into_response())
+}
+async fn action(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(call): Json<ActionCall>,
+) -> Result<Json<Value>> {
+    let actor = auth::actor(&app, &headers, &id).await?;
+    if actor.role == "viewer" {
+        return Err(Error(
+            StatusCode::FORBIDDEN,
+            "This share is read-only".into(),
+        ));
+    }
+    Ok(Json(
+        app.blocking(move |s| s.action(&id, call, &actor)).await?,
+    ))
+}
+async fn asset(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path((id, asset)): Path<(String, String)>,
+) -> Result<Response> {
+    auth::actor(&app, &headers, &id).await?;
+    let (meta, bytes) = app.blocking(move |s| s.asset(&id, &asset)).await?;
+    Ok((
+        [
+            ("content-type", meta.mime),
+            ("content-disposition", "inline".into()),
+            (
+                "content-security-policy",
+                "default-src 'none'; sandbox".into(),
+            ),
+        ],
+        Body::from(bytes),
+    )
+        .into_response())
+}
+async fn shares(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(app.blocking(move |s| s.shares(&id)).await?))
+}
+async fn index(State(app): State<App>) -> Result<Response> {
+    file(&app, "index.html", "text/html; charset=utf-8").await
+}
+async fn frame() -> Response {
+    let html = include_str!("../web/frame.html").replace(
+        "<script src=\"/static/frame.js\" defer></script>",
+        &format!("<script>{}</script>", include_str!("../web/frame.js")),
+    );
+    ([("content-type","text/html; charset=utf-8"),("content-security-policy","default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: data:; connect-src 'none'; webrtc 'block'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts")],html).into_response()
+}
+async fn static_file(State(app): State<App>, Path(name): Path<String>) -> Result<Response> {
+    let mime = match name.as_str() {
+        "shell.js" => "text/javascript; charset=utf-8",
+        "shell.css" => "text/css; charset=utf-8",
+        _ => return Err(Error::missing()),
+    };
+    file(&app, &name, mime).await
+}
+async fn file(app: &App, name: &str, mime: &'static str) -> Result<Response> {
+    Ok((
+        [("content-type", mime)],
+        tokio::fs::read(app.config.app_dir.join("dist").join(name)).await?,
+    )
+        .into_response())
+}
