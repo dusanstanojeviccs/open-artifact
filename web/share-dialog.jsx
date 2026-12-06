@@ -717,7 +717,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                           ? "Invitation copied"
                           : access.mode === "public"
                             ? "Link copied"
-                            : "Private link copied",
+                            : "Copied. Only you can open this link.",
                       )
               }
             >
@@ -740,7 +740,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   ? "Copy invitation"
                   : access.mode === "public"
                     ? "Copy link"
-                    : "Copy my private link"}
+                    : "Copy owner-only link"}
             </Button>
           </footer>
         </Tabs>
