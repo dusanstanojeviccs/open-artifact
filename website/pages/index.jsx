@@ -269,6 +269,11 @@ export default function Home() {
               AI made and show it to someone else.
             </p>
             <p>
+              When I hit my Claude usage limit, I switched to ChatGPT. Without
+              artifacts, the experience felt so much worse. I missed being able
+              to open what I’d just made, try it out, and send someone a link.
+            </p>
+            <p>
               I’m building Open Artifact so I can do the same with other models
               and clients, and host the apps myself.
             </p>
