@@ -84,7 +84,11 @@ export async function accessToken(origin) {
   if (credentials.expires_at <= Date.now() + 30000) {
     // Another adapter may have refreshed while this one was serving requests.
     // Lock refresh across processes: rotated refresh tokens must never be reused.
-    const lock = file(origin) + ".lock";
+    // A new login must not inherit a lock abandoned by an interrupted login.
+    const clientHash = createHash("sha256")
+      .update(credentials.client_id)
+      .digest("hex");
+    const lock = file(origin) + "." + clientHash + ".lock";
     try {
       await mkdir(lock, { mode: 0o700 });
     } catch (e) {

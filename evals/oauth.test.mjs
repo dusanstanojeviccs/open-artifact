@@ -97,7 +97,7 @@ test(
         method: "POST",
         body: new URLSearchParams(body),
       });
-    const mcp = (token) =>
+    const initialize = (token) =>
       json(
         "/mcp",
         {
@@ -112,6 +112,16 @@ test(
         },
         token === undefined ? {} : { Authorization: `Bearer ${token}` },
       );
+    async function mcp(token) {
+      try {
+        return await initialize(token);
+      } catch (error) {
+        // Restart checks can hit a pooled socket from the previous process.
+        // Only retry this read-only probe, and only for a connection reset.
+        if (error.cause?.code !== "ECONNRESET") throw error;
+        return initialize(token);
+      }
+    }
     let cookie, provider, authorizationURL, tokens, information, verifier, code;
     await t.test(
       "unauthenticated requests advertise discovery; empty bearer never signs in",
@@ -414,6 +424,13 @@ test(
             ...grant,
             expires_at: 0,
           });
+          // A stopped adapter from the previous login left its legacy lock behind.
+          await mkdir(
+            join(
+              process.env.OPEN_ARTIFACT_CLIENT_CONFIG_DIR,
+              createHash("sha256").update(origin).digest("hex") + ".json.lock",
+            ),
+          );
           const access = await accessToken(origin);
           assert.equal((await mcp(access)).status, 200);
           const adapter = spawn(

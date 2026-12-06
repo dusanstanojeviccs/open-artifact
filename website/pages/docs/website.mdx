@@ -43,7 +43,7 @@ See Cloudflare's [Direct Upload with continuous integration guide](https://devel
 Server releases are separate from website deployment. A `vX.Y.Z` Git tag matching `Cargo.toml` triggers:
 
 - **Native releases** (`release.yml`): builds Linux and macOS archives for x86_64 and arm64 on native runners, includes Node and production dependencies, tests the installer, and publishes checksums and GitHub build attestations.
-- **Docker Hub release** (`publish.yml`): runs the offline-container eval, builds amd64 and arm64 images, publishes to `dusanstanojeviccs/open-artifact`, and signs the image digest with Cosign. Build provenance and an SBOM are attached.
+- **Docker Hub release** (`publish.yml`): runs the offline-container eval, builds amd64 and arm64 images on separate native runners, combines their manifests, publishes to `dusanstanojeviccs/open-artifact`, and signs the image digest with Cosign. Build provenance and an SBOM are attached.
 
 The Docker workflow needs a `DOCKERHUB_TOKEN` secret with write access to that repository. Its username is `dusanstanojeviccs`. Signing uses GitHub OIDC; there is no long-lived signing key to store. Both release workflows check that the tag belongs to `main` before publishing. Release tags should be protected from replacement.
 
