@@ -12,7 +12,7 @@ The examples use `http://localhost:3000/mcp`. For Railway or another hosted serv
 
 <ClientInstructions client="claude" />
 
-This setup is for **Claude Code**, not the Claude web chat. `--scope user` makes the server available across your projects. In Claude Code, `/mcp` also shows its connection status. If the `login` subcommand is unavailable, update Claude Code or authenticate through `/mcp`.
+This setup is for **Claude Code**, not the Claude web chat. `--scope user` makes the server available across your projects. In Claude Code, `/mcp` also shows its connection status. Over SSH, use `claude mcp login open-artifact --no-browser` and paste the full callback URL at the prompt. If the `login` subcommand is unavailable, update Claude Code or authenticate through `/mcp`.
 
 [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) · [Claude Code skills](https://code.claude.com/docs/en/skills)
 
@@ -30,7 +30,28 @@ Keep other entries in `mcpServers` when editing the file. Use `~/.cursor/mcp.jso
 
 <ClientInstructions client="codex" />
 
-The commands update Codex’s MCP configuration. Restart an already-open IDE session after adding the server. In the CLI, `/mcp` lists its tools.
+The CLI and IDE extension share this configuration. Once connected, `codex mcp list` shows `enabled` and `OAuth` for `open-artifact`. In an interactive Codex session, use `/mcp` to see its tools.
+
+### Codex over SSH
+
+If `codex mcp add` starts a browser login you cannot finish, press Ctrl+C and run `codex mcp get open-artifact` to confirm the server entry was saved. With the entry configured, run this on the SSH host:
+
+```sh
+codex mcp login open-artifact --no-browser
+```
+
+Open the printed authorization link in your laptop’s browser, sign in to Open Artifact, and approve access. For a hosted deployment, the sign-in page is on your server’s HTTPS domain. After approval, the browser redirects to a loopback address. Codex is listening on the SSH host, so the page can fail to load on your laptop. Copy the **full callback URL** from the address bar, including its query string, and paste it at the Codex callback prompt if one appears.
+
+If Codex keeps waiting, leave the login running and open a second Bash shell on the same SSH host. Run these lines one at a time and paste the callback URL when asked:
+
+```bash
+read -rsp 'Paste callback URL: ' callback_url
+printf '\n'
+curl --noproxy '*' -fsS -o /dev/null -- "$callback_url"
+unset callback_url
+```
+
+The request delivers the authorization code to the waiting CLI. Check the first terminal for the successful login message.
 
 [Codex MCP documentation](https://developers.openai.com/codex/mcp/) · [Codex skills](https://developers.openai.com/codex/skills/)
 
@@ -66,10 +87,6 @@ Open **Add the building skill** in your client’s instructions to install a loc
 | OpenCode | `.opencode/skills/build-artifact/` |
 
 For clients with no local skills, ask: “Read `get_building_skill` from Open Artifact before you create or update my artifact.” Run the download commands again when you want to update a local copy.
-
-## Browser sign-in
-
-After approving access, most clients return to the terminal automatically. If you are connected over SSH and the callback page cannot load, follow the client’s prompt: Claude Code and Codex can accept the **full callback URL**, not just the code. Their `mcp login open-artifact --no-browser` option supports this flow. The Open Artifact terminal connector below asks for the **one-time code** instead.
 
 ## Clients that launch a local process
 

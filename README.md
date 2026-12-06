@@ -72,6 +72,8 @@ A built-in presentation type provides slide navigation, keyboard shortcuts, an o
 
 Add a **Streamable HTTP MCP** server in your client with URL `http://localhost:3000/mcp` (or your public HTTPS address plus `/mcp`). Connect, sign in in the browser, and approve access. Follow the client’s prompt if it asks you to paste a callback URL. No API key is needed.
 
+For Codex over SSH, add the server and run `codex mcp login open-artifact --no-browser` on the SSH host if sign-in is pending. Open the printed link on your laptop. [Complete the callback over SSH](https://openartifact.sh/docs/connect/#codex-over-ssh).
+
 For clients that launch a local process, run `~/.local/bin/open-artifact login` once, then use `~/.local/bin/open-artifact mcp` as the MCP command. Both accept a hosted server URL as an argument. You can disconnect clients from the artifact library.
 
 A cloud-hosted client needs a public HTTPS address. Connected AI clients have owner access to all artifacts. Your AI can read the complete building guide with `get_building_skill`. The connection guide also has local skill installation steps for each client.

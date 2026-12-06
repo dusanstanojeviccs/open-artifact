@@ -56,7 +56,7 @@ export function clientSetup(client, origin = "http://localhost:3000") {
       return {
         label: "Codex",
         code: `codex mcp add open-artifact --url ${url}\ncodex mcp list`,
-        note: "Run in your terminal with Codex installed. Complete browser sign-in when prompted. If authentication is still needed, run codex mcp login open-artifact. The CLI and IDE extension share this configuration.",
+        note: "Codex can start sign-in when you add the server. Approve access in the browser. For an SSH session, follow the Codex over SSH instructions below.",
       };
     case "opencode":
       return {
