@@ -202,6 +202,16 @@ try {
   const path =
     process.env.ARTIFACT_CHROMIUM ||
     [
+      ...[
+        process.env.ProgramFiles,
+        process.env["ProgramFiles(x86)"],
+        process.env.LOCALAPPDATA,
+      ]
+        .filter(Boolean)
+        .flatMap((dir) => [
+          dir + "/Google/Chrome/Application/chrome.exe",
+          dir + "/Microsoft/Edge/Application/msedge.exe",
+        ]),
       "/usr/bin/chromium",
       "/usr/bin/google-chrome",
       "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

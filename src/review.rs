@@ -341,6 +341,12 @@ async fn browser(app: &App, input: Value) -> Result<Value> {
         "HOME",
         "PLAYWRIGHT_BROWSERS_PATH",
         "SYSTEMROOT",
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "TEMP",
+        "TMP",
     ] {
         if let Some(v) = std::env::var_os(key) {
             cmd.env(key, v);

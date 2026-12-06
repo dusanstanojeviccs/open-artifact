@@ -12,7 +12,7 @@ Settings are read in this order: **command-line options → environment variable
 | `--public-url` | `PUBLIC_URL` | `public_url` | `http://localhost:PORT`, or Railway’s HTTPS domain |
 | `--data-dir` | `DATA_DIR` | `data_dir` | `./data`; installer uses its own data folder; Docker uses `/data` |
 | `--username` | `ARTIFACT_USERNAME` | `username` | Required; installer asks you to choose |
-| `--password` | `ARTIFACT_PASSWORD` | `password` | Required; at least 12 characters |
+| `--password` | `ARTIFACT_PASSWORD` | `password` | Minimum 6 characters. We recommend 12 or more. Letters alone are accepted. |
 | `--api-token` | `ARTIFACT_API_TOKEN` | `api_token` | Optional legacy token; at least 32 characters if set |
 | `--max-artifact-bytes` | `MAX_ARTIFACT_BYTES` | `max_artifact_bytes` | `268435456` (256 MiB) |
 | `--max-asset-bytes` | `MAX_ASSET_BYTES` | `max_asset_bytes` | `16777216` (16 MiB) |

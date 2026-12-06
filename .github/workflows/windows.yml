@@ -1,0 +1,31 @@
+name: Windows installer
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    paths: ['src/**', 'scripts/install.ps1', 'scripts/package-release.mjs', 'evals/windows-install.ps1', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - run: npm ci
+      - run: npm run build
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc
+      - run: npm prune --omit=dev
+      - run: node scripts/package-release.mjs x86_64-pc-windows-msvc
+      - name: Install and exercise a real artifact on Windows
+        run: ./evals/windows-install.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-x86_64-pc-windows-msvc
+          path: release/*.tar.gz
+          if-no-files-found: error

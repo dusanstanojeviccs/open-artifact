@@ -10,6 +10,7 @@ import HarnessLogos from "../components/HarnessLogos";
 import {
   DOCKER_COMMAND,
   LOCAL_COMMAND,
+  WINDOWS_COMMAND,
   RAILWAY_COMMAND,
   REPO,
 } from "../lib/site";
@@ -149,10 +150,16 @@ export default function Home() {
               <p>
                 {install === "docker" ? (
                   <>
-                    Choose a username and a password of at least 12 characters,
+                    Choose a username and a password of at least 6 characters,
                     then run this command. Open{" "}
                     <a href="http://localhost:3000">localhost:3000</a> to sign
                     in.
+                  </>
+                ) : install === "windows" ? (
+                  <>
+                    Run these commands in PowerShell on Windows x64. Choose your
+                    admin login when prompted, then open{" "}
+                    <a href="http://localhost:3000">localhost:3000</a>.
                   </>
                 ) : install === "local" ? (
                   <>
@@ -175,6 +182,7 @@ export default function Home() {
                   {
                     docker: "/docs/quickstart/",
                     local: "/docs/local/",
+                    windows: "/docs/local/#windows",
                     railway: "/docs/railway/",
                   }[install]
                 }
@@ -189,18 +197,23 @@ export default function Home() {
                   {
                     docker: DOCKER_COMMAND,
                     local: LOCAL_COMMAND,
+                    windows: WINDOWS_COMMAND,
                     railway: RAILWAY_COMMAND,
                   }[install]
                 }
                 label={
-                  { docker: "Docker", local: "Local", railway: "Railway" }[
-                    install
-                  ]
+                  {
+                    docker: "Docker",
+                    local: "Local",
+                    windows: "PowerShell",
+                    railway: "Railway",
+                  }[install]
                 }
                 tabs={[
                   { id: "docker", label: "Docker" },
                   { id: "local", label: "Local" },
                   { id: "railway", label: "Railway" },
+                  { id: "windows", label: "Windows" },
                 ]}
                 activeTab={install}
                 onTabChange={setInstall}
@@ -212,23 +225,10 @@ export default function Home() {
               <span className="step-index mono">Step 2</span>
               <h3>Connect an AI client</h3>
               <p>
-                Add the MCP URL to your AI client. Sign in in your browser and
-                approve the connection. If your client asks for a code or
-                callback URL, paste it back into the terminal.
+                Add the MCP URL to your AI client. Choose a web app or coding
+                tool below, then sign in and approve access. Web apps need a
+                publicly reachable HTTPS server.
               </p>
-              {client === "cursor" && (
-                <p>
-                  Merge this into <code>.cursor/mcp.json</code> in your project.
-                  In Cursor Settings → Tools &amp; MCP, enable Open Artifact and
-                  connect.
-                </p>
-              )}
-              {client === "other" && (
-                <p>
-                  Choose Streamable HTTP and browser authentication in your
-                  client’s MCP settings.
-                </p>
-              )}
               {install === "railway" && (
                 <p>
                   Replace <code>your-server.up.railway.app</code> with the

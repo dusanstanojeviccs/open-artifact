@@ -108,7 +108,7 @@ test(
       OPEN_ARTIFACT_BIN_DIR: binDir,
       OPEN_ARTIFACT_NO_SERVICE: "1",
       ARTIFACT_USERNAME: "installer-admin",
-      ARTIFACT_PASSWORD: randomBytes(20).toString("hex"),
+      ARTIFACT_PASSWORD: "abcdef",
     };
     // A minimal PATH also proves no npm/cargo is called by the installer/runtime.
     const commandDir = join(dir, "commands");
@@ -180,7 +180,7 @@ test(
           await readFile(join(configDir, "config.json"), "utf8"),
         );
         assert.equal(credentials.allow_outside_requests, false);
-        assert.ok(credentials.password.length >= 12);
+        assert.equal(credentials.password, "abcdef");
         assert.equal(credentials.username, env.ARTIFACT_USERNAME);
         assert.equal(credentials.password, env.ARTIFACT_PASSWORD);
         assert.equal(credentials.api_token, undefined);

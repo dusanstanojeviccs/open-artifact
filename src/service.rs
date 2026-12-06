@@ -38,7 +38,8 @@ impl App {
     }
     pub async fn compile(&self, spec: &Spec) -> Result<String> {
         let _permit = self.builds.acquire().await.map_err(Error::internal)?;
-        let mut child = Command::new(self.config.node())
+        let mut command = Command::new(self.config.node());
+        command
             .arg("--max-old-space-size=192")
             .arg(self.config.app_dir.join("scripts/compile.mjs"))
             .current_dir(&self.config.app_dir)
@@ -47,8 +48,14 @@ impl App {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()?;
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        for key in ["SystemRoot", "TEMP", "TMP"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let mut child = command.spawn()?;
         let mut stdin = child.stdin.take().unwrap();
         let input =
             serde_json::to_vec(&json!({"source":spec.source,"components":spec.components}))?;

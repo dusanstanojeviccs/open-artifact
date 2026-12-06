@@ -364,7 +364,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
             )}
             <TabsContent value="share">
               <form className="share-add" onSubmit={add}>
-                <Label htmlFor="share-names" className="sr-only">
+                <Label htmlFor="share-names" className="share-invite-label">
                   Add people
                 </Label>
                 <Input
@@ -372,11 +372,16 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   id="share-names"
                   value={names}
                   onChange={(e) => setNames(e.target.value)}
-                  placeholder="Add names or emails, separated by commas"
+                  placeholder="Names or emails, separated by commas"
+                  aria-describedby="share-invite-help"
                   maxLength={1700}
                   required
                   disabled={busy || shares === null}
                 />
+                <p id="share-invite-help" className="share-hint">
+                  Create an invitation, then send its link and access code to
+                  the person.
+                </p>
                 {names.trim() && (
                   <div className="share-add-controls">
                     <Permission
@@ -572,7 +577,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                       {access.mode === "public"
                         ? "Anyone with this link can open the artifact and see its saved data. No code needed."
                         : active.length
-                          ? "Each person needs their own link and access code."
+                          ? "Use the menu beside a person’s name to get their invitation."
                           : "Add someone above to give them access."}
                     </p>
                   </div>
@@ -693,7 +698,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                     ? `Invitation for ${invitation.name}`
                     : access.mode === "public"
                       ? "Anyone with this link can open the artifact."
-                      : "Only you can open this private link.")}
+                      : "Only you can open this link. Send others an invitation instead.")}
             </p>
             <Button
               className="share-primary"
@@ -735,7 +740,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                   ? "Copy invitation"
                   : access.mode === "public"
                     ? "Copy link"
-                    : "Copy private link"}
+                    : "Copy my private link"}
             </Button>
           </footer>
         </Tabs>

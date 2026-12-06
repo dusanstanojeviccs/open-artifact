@@ -1,5 +1,7 @@
 export const CLIENTS = [
-  { id: "claude", label: "Claude", icon: "/clients/claude.svg" },
+  { id: "claude", label: "Claude Code", icon: "/clients/claude.svg" },
+  { id: "claude-web", label: "Claude web", icon: "/clients/claude.svg" },
+  { id: "chatgpt", label: "ChatGPT", icon: "/clients/chatgpt.svg" },
   { id: "cursor", label: "Cursor", icon: "/harnesses/cursor.svg" },
   { id: "codex", label: "Codex", icon: "/harnesses/codex.svg" },
   { id: "opencode", label: "OpenCode", icon: "/harnesses/opencode.svg" },
@@ -34,7 +36,22 @@ ${SKILL_FILES.map((file) => `curl -fsSL "$artifact_skill_url/${file}" -o "$artif
 
 export function clientSetup(client, origin = "http://localhost:3000") {
   const url = `${origin.replace(/\/$/, "")}/mcp`;
+  const hosted = url.startsWith("https://")
+    ? url
+    : "https://your-server.example/mcp";
   switch (client) {
+    case "claude-web":
+      return {
+        label: "Claude web MCP URL",
+        code: hosted,
+        note: "Open Customize → Connectors → Add and choose a custom web connector. Paste your public HTTPS MCP URL. Select OAuth and automatic registration (DCR), then connect and sign in.",
+      };
+    case "chatgpt":
+      return {
+        label: "ChatGPT MCP URL",
+        code: hosted,
+        note: "In a workspace that allows custom plugins, open Plugins → Add → Create MCP plugin (or Settings → Apps → Create). Paste your public HTTPS MCP URL, select OAuth with automatic registration, review the tools and install the plugin.",
+      };
     case "claude":
       return {
         label: "Claude Code",

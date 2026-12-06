@@ -25,14 +25,23 @@ Connect through MCP from Claude, Codex, Cursor, OpenCode, or another compatible 
 **Local install — Linux and macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/dusanstanojeviccs/open-artifact/main/scripts/install.sh | bash
+curl -fsSL https://install.openartifact.sh/install.sh | bash
 ```
+
+On Windows x64, download and run the native installer from PowerShell:
+
+```powershell
+$installer = Join-Path $env:TEMP "open-artifact-install.ps1"
+Invoke-WebRequest https://install.openartifact.sh/install.ps1 -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer
+```
+
 
 Downloads a precompiled release with Node, React, Tailwind, and the supported UI packages. No Rust or npm setup. It asks you to choose an admin username and password, saves them in `~/.config/open-artifact/config.json` (owner-readable only), and installs a background service. Linux starts at boot with systemd; macOS starts at login with launchd. Local connections only by default.
 
 **Docker**
 
-Choose your username and replace the password below (at least 12 characters):
+Choose your username and replace the password below. The minimum is 6 characters. We recommend 12 or more.
 
 ```sh
 docker run -d --name open-artifact \

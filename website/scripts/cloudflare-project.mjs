@@ -10,7 +10,7 @@ const headers = {
   Authorization: `Bearer ${token}`,
   "Content-Type": "application/json",
 };
-const project = "open-artifact-website";
+const project = process.env.PAGES_PROJECT || "open-artifact-website";
 const found = await fetch(`${base}/${project}`, { headers });
 if (found.ok) console.log("Cloudflare Pages project is ready.");
 else if (found.status === 404) {

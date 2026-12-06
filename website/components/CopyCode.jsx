@@ -8,6 +8,7 @@ export default function CopyCode({
   tabGroup = "install",
   tabsLabel = "Installation method",
   copyLabel,
+  instruction,
   children,
 }) {
   const [message, setMessage] = useState("");
@@ -94,6 +95,7 @@ export default function CopyCode({
         id={tabs ? `${tabGroup}-panel` : undefined}
         aria-labelledby={tabs ? `${tabGroup}-tab-${activeTab}` : undefined}
       >
+        {instruction && <p className="terminal-instruction">{instruction}</p>}
         <pre tabIndex={0}>
           <code>{code}</code>
         </pre>

@@ -91,6 +91,7 @@ if (matchMedia("(prefers-color-scheme: dark)").matches)
 window.addEventListener("message", function init(event) {
   if (event.source !== parent || event.data?.channel !== "artifact-init")
     return;
+  clearInterval(announceReady);
   window.removeEventListener("message", init);
   const { snapshot, bundle, css } = event.data;
   window.__artifactInit = snapshot;
@@ -101,4 +102,7 @@ window.addEventListener("message", function init(event) {
   script.textContent = bundle;
   document.body.append(script);
 });
-parent.postMessage({ channel: "artifact", method: "ready" }, "*");
+// The frame can finish loading before React installs the host listener.
+const ready = () => parent.postMessage({ channel: "artifact", method: "ready" }, "*");
+const announceReady = setInterval(ready, 250);
+ready();

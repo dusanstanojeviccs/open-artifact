@@ -2,10 +2,18 @@ import { cp, mkdir, readFile, writeFile, rm, chmod } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 const target = process.argv[2];
-if (!/^(x86_64|aarch64)-(unknown-linux-musl|apple-darwin)$/.test(target || ""))
+const windows = target === "x86_64-pc-windows-msvc";
+if (
+  !windows &&
+  !/^(x86_64|aarch64)-(unknown-linux-musl|apple-darwin)$/.test(target || "")
+)
   throw Error("Pass a supported Rust target");
 const expectedArch = target.startsWith("aarch64") ? "arm64" : "x64";
-const expectedPlatform = target.endsWith("darwin") ? "darwin" : "linux";
+const expectedPlatform = windows
+  ? "win32"
+  : target.endsWith("darwin")
+    ? "darwin"
+    : "linux";
 if (process.arch !== expectedArch || process.platform !== expectedPlatform)
   throw Error(
     "Package releases on a native runner so Node and native dependencies match the target",
@@ -17,14 +25,14 @@ await mkdir(join(root, "bin"), { recursive: true });
 const manifest = await readFile("Cargo.toml", "utf8"),
   version = manifest.match(/^version = "([^"]+)"/m)[1];
 await cp(
-  `target/${target}/release/open-artifact`,
-  join(root, "bin/open-artifact"),
+  `target/${target}/release/open-artifact${windows ? ".exe" : ""}`,
+  join(root, windows ? "bin/open-artifact.exe" : "bin/open-artifact"),
 );
-await cp(process.execPath, join(root, "bin/node"));
-await chmod(join(root, "bin/node"), 0o755);
+await cp(process.execPath, join(root, windows ? "bin/node.exe" : "bin/node"));
+await chmod(join(root, windows ? "bin/node.exe" : "bin/node"), 0o755);
 // Official Node distributions include its license and third-party notices.
 await cp(
-  resolve(dirname(process.execPath), "../LICENSE"),
+  resolve(dirname(process.execPath), windows ? "LICENSE" : "../LICENSE"),
   join(root, "NODE-LICENSE"),
 );
 for (const name of ["node_modules", "dist", "web", "ui", "skills"])

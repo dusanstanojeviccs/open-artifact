@@ -7,7 +7,7 @@ Railway gives your server a public HTTPS address. Your AI client and anyone you 
 
 ## Deploy from your terminal
 
-Choose your username and replace `choose-a-long-password` with a password of at least 12 characters before running:
+Choose your username and replace `choose-a-long-password` with a password of at least 6 characters before running:
 
 <CopyCode code={RAILWAY_COMMAND} />
 
@@ -40,7 +40,7 @@ Before sharing your server, create an artifact that saves a value. Change that v
 
 ## Troubleshooting
 
-- **Server exits:** check the username and password. The password needs at least 12 characters.
+- **Server exits:** check the username and password. The password needs at least 6 characters.
 - **Origin error:** open the generated Railway domain. With a custom domain, make sure `PUBLIC_URL` matches it exactly.
 - **Data disappears:** confirm the volume is attached at `/data` and you have one replica.
 - **AI cannot connect:** use the HTTPS address followed by `/mcp`, then sign in through the browser.
