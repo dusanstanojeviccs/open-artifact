@@ -1,7 +1,6 @@
 import Head from "next/head";
-import Link from "next/link";
 import { useState } from "react";
-import Brand from "../components/Brand";
+import SiteHeader from "../components/SiteHeader";
 import { templateShowcase } from "../examples/template-showcase.mjs";
 
 export function getStaticProps() {
@@ -29,17 +28,7 @@ export default function Showcase({ examples }) {
         />
         <link rel="canonical" href="https://openartifact.sh/showcase/" />
       </Head>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <header className="site-header">
-        <div className="nav-wrap">
-          <Link href="/" aria-label="Open Artifact home">
-            <Brand />
-          </Link>
-          <Link href="/docs/templates/">Template guide</Link>
-        </div>
-      </header>
+      <SiteHeader />
       <main id="main">
         <h1>Template showcase</h1>
         <nav aria-label="Examples">

@@ -103,6 +103,13 @@ test(
           for (const path of paths) {
             await visit(path);
             assert.equal(await page.locator("h1").count(), 1, path);
+            const showcaseLink = page.getByRole("navigation").getByRole("link", { name: "Showcase", exact: true });
+            if (path === "/" || path === "/showcase/") {
+              await expect(showcaseLink).toHaveAttribute("href", "/showcase/");
+              await expect(page.locator("#main-nav").getByRole("link", { name: "Examples" })).toHaveAttribute("href", "/#examples");
+            } else {
+              await expect(showcaseLink).toHaveCount(0);
+            }
             assert.match(await page.title(), /Open Artifact/);
             assert.equal(
               await page.locator("link[rel=canonical]").getAttribute("href"),
@@ -491,9 +498,15 @@ test(
           await expect(
             page.getByRole("navigation", { name: "Main navigation" }),
           ).toBeVisible();
-          await page
-            .getByRole("navigation", { name: "Main navigation" })
-            .getByRole("link", { name: "Documentation" })
+          const mainNav = page.getByRole("navigation", { name: "Main navigation" });
+          await mainNav.getByRole("link", { name: "Showcase" }).click();
+          await expect(page).toHaveURL(origin + "/showcase/");
+          await page.getByRole("button", { name: "Menu" }).click();
+          await mainNav.getByRole("link", { name: "Examples" }).click();
+          await expect(page).toHaveURL(origin + "/#examples");
+          await expect(page.locator("#examples")).toBeInViewport();
+          await page.getByRole("button", { name: "Menu" }).click();
+          await mainNav.getByRole("link", { name: "Documentation" })
             .click();
           await expect(page).toHaveURL(origin + "/docs/");
         },
@@ -511,6 +524,19 @@ test(
               ),
               `Homepage overflow at ${width}`,
             );
+            const [headingSize, bodySize] = {
+              375: ["28px", "16px"],
+              768: ["28px", "16px"],
+              1280: ["44.8px", "20.48px"],
+              1920: ["48px", "21px"],
+            }[width];
+            for (const section of ["#open-source", "#why"]) {
+              const heading = page.locator(section + " h2");
+              const body = page.locator(section + " p").first();
+              await expect(heading).toHaveCSS("font-size", headingSize);
+              await expect(body).toHaveCSS("font-size", bodySize);
+            }
+            await expect(page.locator("#open-source .text-link")).toHaveCSS("font-size", "12px");
             await page.screenshot({
               path: `${website}test-results/home-${width}.png`,
               fullPage: true,

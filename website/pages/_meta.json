@@ -7,9 +7,5 @@
   "docs": {
     "title": "Documentation",
     "type": "page"
-  },
-  "showcase": {
-    "title": "Showcase",
-    "type": "page"
   }
 }

@@ -1,7 +1,9 @@
 import Head from "next/head";
 import Link from "next/link";
 import { useState } from "react";
-import Brand, { GithubIcon } from "../components/Brand";
+import Arrow from "../components/Arrow";
+import SiteHeader from "../components/SiteHeader";
+import Brand from "../components/Brand";
 import ArtifactGallery from "../components/ArtifactGallery";
 import ClientLogos from "../components/ClientLogos";
 import CopyCode from "../components/CopyCode";
@@ -15,26 +17,7 @@ import {
   REPO,
 } from "../lib/site";
 
-function Arrow({ diagonal = false }) {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d={diagonal ? "M4 12 12 4M4 4h8v8" : "M2 8h11M8 3l5 5-5 5"}
-        stroke="currentColor"
-        strokeWidth="1.3"
-      />
-    </svg>
-  );
-}
-
 export default function Home() {
-  const [menu, setMenu] = useState(false);
   const [install, setInstall] = useState("docker");
   const [client, setClient] = useState("codex");
   return (
@@ -62,41 +45,7 @@ export default function Home() {
         />
         <meta name="twitter:card" content="summary_large_image" />
       </Head>
-      <a className="skip-link" href="#main">
-        Skip to content
-      </a>
-      <header className="site-header">
-        <div className="nav-wrap">
-          <Link href="/" aria-label="Open Artifact home">
-            <Brand />
-          </Link>
-          <button
-            className="mobile-menu"
-            aria-expanded={menu}
-            aria-controls="main-nav"
-            onClick={() => setMenu(!menu)}
-          >
-            {menu ? "Close" : "Menu"}
-            <span aria-hidden="true">{menu ? "−" : "+"}</span>
-          </button>
-          <nav
-            id="main-nav"
-            aria-label="Main navigation"
-            className={menu ? "nav-links is-open" : "nav-links"}
-          >
-            <a href="#examples" onClick={() => setMenu(false)}>
-              Examples
-            </a>
-            <Link href="/showcase/">Showcase</Link>
-            <Link href="/docs/">Documentation</Link>
-            <a className="github-link" href={REPO}>
-              <GithubIcon />
-              GitHub
-              <Arrow diagonal />
-            </a>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
       <main id="main" className="page-frame">
         <section className="hero section-pad">
           <div className="hero-topline">
