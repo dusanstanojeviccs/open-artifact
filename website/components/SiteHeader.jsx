@@ -30,9 +30,9 @@ export default function SiteHeader() {
             aria-label="Main navigation"
             className={menu ? "nav-links is-open" : "nav-links"}
           >
-            <a href="/#examples" onClick={() => setMenu(false)}>
-              Examples
-            </a>
+            <Link href="/features/" onClick={() => setMenu(false)}>
+              Features
+            </Link>
             <Link href="/showcase/" onClick={() => setMenu(false)}>Showcase</Link>
             <Link href="/docs/">Documentation</Link>
             <a className="github-link" href={REPO}>

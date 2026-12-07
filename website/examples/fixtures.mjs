@@ -55,7 +55,7 @@ export const samples = [
         group: "Application",
         name: "Studio overview",
         page: "overview",
-        description: "Projects, tasks, and team capacity in one app.",
+        description: "Studio dashboard with project totals, a task list, and a weekly capacity chart.",
       },
       {
         id: "workspace-projects",
@@ -63,7 +63,7 @@ export const samples = [
         name: "Project board",
         page: "projects",
         description:
-          "A second page in the same app, with tasks that save as you work.",
+          "Project board with three project cards, progress bars, and assigned tasks.",
       },
       {
         id: "workspace-people",
@@ -71,7 +71,7 @@ export const samples = [
         name: "Team directory",
         page: "people",
         description:
-          "The third page: people, their focus, and weekly availability.",
+          "Team directory listing four people, their roles, and weekly availability bars.",
       },
     ],
   },
@@ -98,7 +98,7 @@ export const samples = [
         group: "UI decision picker",
         name: "Choose a direction",
         description:
-          "Compare three designs, choose one, and save feedback for your AI.",
+          "Three cover designs with the middle option selected and a feedback field below.",
       },
     ],
   },
@@ -128,7 +128,7 @@ export const samples = [
         name: "Room to work",
         slide: 1,
         description:
-          "A presentation with three slides, speaker notes, and keyboard navigation.",
+          "Presentation cover titled “Good work needs room” with a terracotta arch illustration and speaker notes.",
       },
       {
         id: "presentation-process",
@@ -136,7 +136,7 @@ export const samples = [
         name: "From noise to focus",
         slide: 2,
         description:
-          "Turn your notes into a deck you can step through and revise.",
+          "Terracotta slide titled “From noise to focus” with three studio habits arranged in columns.",
       },
       {
         id: "presentation-close",
@@ -144,7 +144,7 @@ export const samples = [
         name: "Make space for the work",
         slide: 3,
         description:
-          "The closing slide. Every slide and its notes belong to the same artifact.",
+          "Pale green closing slide titled “Make space for the work” with slide thumbnails and speaker notes.",
       },
     ],
   },

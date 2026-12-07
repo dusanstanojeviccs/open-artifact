@@ -491,3 +491,59 @@ html:has(.gallery-dialog[open]) {
 .template-gallery picture, .template-gallery picture img {display:block;width:100%}
 .template-gallery picture {max-width:680px}
 .template-gallery picture img {height:auto;border:1px solid #b8b8b4;border-radius:8px}
+
+.feature-intro,
+.feature-detail {
+  padding-block: clamp(32px, 5vw, 72px);
+}
+.feature-intro h1 {
+  max-width: 18ch;
+  font-size: clamp(38px, 6vw, 80px);
+  line-height: 1.04;
+  letter-spacing: -.05em;
+}
+.features main p {
+  max-width: 64ch;
+  color: #b6bbc3;
+  font-size: clamp(16px, 1.5vw, 19px);
+  line-height: 1.65;
+}
+.feature-intro p,
+.feature-intro picture {
+  margin-top: 24px;
+}
+.feature-intro picture,
+.feature-intro img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.feature-intro img {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.feature-detail {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(24px, 6vw, 80px);
+}
+.feature-detail h2 {
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.feature-detail p + p,
+.feature-detail a {
+  margin-top: 16px;
+}
+.feature-detail a {
+  display: inline-block;
+  text-decoration: underline;
+}
+@media (max-width: 700px) {
+  .feature-detail {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

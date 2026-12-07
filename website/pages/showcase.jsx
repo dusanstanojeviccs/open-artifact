@@ -1,4 +1,4 @@
-import Head from "next/head";
+import PageMetadata from "../components/PageMetadata";
 import { useState } from "react";
 import TabSelector from "../components/TabSelector";
 import SiteFooter from "../components/SiteFooter";
@@ -23,14 +23,11 @@ export default function Showcase({ examples }) {
   const sample = examples.find(({ id }) => id === activeId);
   return (
     <div className="landing template-gallery">
-      <Head>
-        <title>Showcase — Open Artifact</title>
-        <meta
-          name="description"
-          content="See the prompt and screenshot for each Open Artifact template: document editor, kanban board, todo list and presentation."
-        />
-        <link rel="canonical" href="https://openartifact.sh/showcase/" />
-      </Head>
+      <PageMetadata
+        title="AI app templates and presentation showcase — Open Artifact"
+        description="Explore a document editor, kanban board, checklist, and slide deck built with Open Artifact. See the prompt and screenshot for each template."
+        path="/showcase/"
+      />
       <SiteHeader />
       <main id="main" className="page-frame">
         <h1 className="section-pad">Showcase</h1>

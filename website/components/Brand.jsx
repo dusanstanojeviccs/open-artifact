@@ -22,7 +22,7 @@ export default function Brand() {
         src="/brand/openartifact.svg"
         width="204"
         height="40"
-        alt="OpenArtifact"
+        alt="Open Artifact"
       />
     </span>
   );

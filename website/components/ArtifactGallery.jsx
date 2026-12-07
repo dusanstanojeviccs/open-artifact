@@ -56,7 +56,7 @@ export default function ArtifactGallery() {
               src={item.desktop.src}
               width={item.desktop.width}
               height={item.desktop.height}
-              alt={active ? item.name : ""}
+              alt={active ? item.description : ""}
               draggable="false"
               fetchPriority={index === 0 ? "high" : "auto"}
             />
@@ -125,7 +125,7 @@ export default function ArtifactGallery() {
             <span className="mono">{selected + 1} / {screenshots.length}</span>
             <button aria-label="Close" onClick={() => dialog.current.close()}>×</button>
           </div>
-          <img src={current.desktop.src} alt={current.name} width={current.desktop.width} height={current.desktop.height} />
+          <img src={current.desktop.src} alt={current.description} width={current.desktop.width} height={current.desktop.height} />
           <div className="gallery-dialog-row">
             <h2 id="gallery-dialog-title">{current.name}</h2>
             <div className="gallery-dialog-controls">

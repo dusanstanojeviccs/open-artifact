@@ -3,7 +3,7 @@
     "id": "workspace-overview",
     "group": "Application",
     "name": "Studio overview",
-    "description": "Projects, tasks, and team capacity in one app.",
+    "description": "Studio dashboard with project totals, a task list, and a weekly capacity chart.",
     "desktop": {
       "src": "/screenshots/workspace-overview-desktop.png",
       "width": 1280,
@@ -19,7 +19,7 @@
     "id": "workspace-projects",
     "group": "Application",
     "name": "Project board",
-    "description": "A second page in the same app, with tasks that save as you work.",
+    "description": "Project board with three project cards, progress bars, and assigned tasks.",
     "desktop": {
       "src": "/screenshots/workspace-projects-desktop.png",
       "width": 1280,
@@ -35,7 +35,7 @@
     "id": "workspace-people",
     "group": "Application",
     "name": "Team directory",
-    "description": "The third page: people, their focus, and weekly availability.",
+    "description": "Team directory listing four people, their roles, and weekly availability bars.",
     "desktop": {
       "src": "/screenshots/workspace-people-desktop.png",
       "width": 1280,
@@ -51,7 +51,7 @@
     "id": "decision",
     "group": "UI decision picker",
     "name": "Choose a direction",
-    "description": "Compare three designs, choose one, and save feedback for your AI.",
+    "description": "Three cover designs with the middle option selected and a feedback field below.",
     "desktop": {
       "src": "/screenshots/decision-desktop.png",
       "width": 1280,
@@ -67,7 +67,7 @@
     "id": "presentation-cover",
     "group": "Presentation",
     "name": "Room to work",
-    "description": "A presentation with three slides, speaker notes, and keyboard navigation.",
+    "description": "Presentation cover titled “Good work needs room” with a terracotta arch illustration and speaker notes.",
     "desktop": {
       "src": "/screenshots/presentation-cover-desktop.png",
       "width": 1280,
@@ -83,7 +83,7 @@
     "id": "presentation-process",
     "group": "Presentation",
     "name": "From noise to focus",
-    "description": "Turn your notes into a deck you can step through and revise.",
+    "description": "Terracotta slide titled “From noise to focus” with three studio habits arranged in columns.",
     "desktop": {
       "src": "/screenshots/presentation-process-desktop.png",
       "width": 1280,
@@ -99,7 +99,7 @@
     "id": "presentation-close",
     "group": "Presentation",
     "name": "Make space for the work",
-    "description": "The closing slide. Every slide and its notes belong to the same artifact.",
+    "description": "Pale green closing slide titled “Make space for the work” with slide thumbnails and speaker notes.",
     "desktop": {
       "src": "/screenshots/presentation-close-desktop.png",
       "width": 1280,

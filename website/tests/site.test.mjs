@@ -21,6 +21,7 @@ const paths = [
   "/docs/presentations/",
   "/docs/templates/",
   "/showcase/",
+  "/features/",
   "/docs/railway/",
   "/docs/connect/",
   "/docs/examples/",
@@ -100,16 +101,27 @@ test(
         "every guide exports with valid internal links and production metadata",
         async () => {
           const links = new Set();
+          const descriptions = new Set();
           for (const path of paths) {
             await visit(path);
             assert.equal(await page.locator("h1").count(), 1, path);
             const showcaseLink = page.getByRole("navigation").getByRole("link", { name: "Showcase", exact: true });
-            if (path === "/" || path === "/showcase/") {
+            if (["/", "/showcase/", "/features/"].includes(path)) {
               await expect(showcaseLink).toHaveAttribute("href", "/showcase/");
-              await expect(page.locator("#main-nav").getByRole("link", { name: "Examples" })).toHaveAttribute("href", "/#examples");
+              await expect(page.locator("#main-nav").getByRole("link", { name: "Features" })).toHaveAttribute("href", "/features/");
             } else {
               await expect(showcaseLink).toHaveCount(0);
             }
+            const description = await page.locator('meta[name="description"]').getAttribute("content");
+            assert.ok(description?.trim() && !descriptions.has(description), path);
+            descriptions.add(description);
+            const imageUrl = await page.locator('meta[property="og:image"]').getAttribute("content");
+            assert.match(imageUrl, /^https:\/\/openartifact\.sh\/.+\.png$/);
+            await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", imageUrl);
+            await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute("content", /\S/);
+            await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", "/icon.svg");
+            await expect(page.locator("img:not([alt])")).toHaveCount(0);
+            links.add(origin + new URL(imageUrl).pathname);
             assert.match(await page.title(), /Open Artifact/);
             assert.equal(
               await page.locator("link[rel=canonical]").getAttribute("href"),
@@ -129,13 +141,8 @@ test(
             new URL("../out/sitemap.xml", import.meta.url),
             "utf8",
           );
-          for (const path of paths)
-            assert.ok(
-              sitemap.includes(
-                `https://openartifact.sh${path === "/" ? "" : path.replace(/\/$/, "")}`,
-              ),
-              path,
-            );
+          const sitemapUrls = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]);
+          assert.deepEqual(sitemapUrls.sort(), paths.map(path => `https://openartifact.sh${path}`).sort());
           assert.ok((await fetch(origin + "/social.png")).ok);
           assert.match(
             await (await fetch(origin + "/robots.txt")).text(),
@@ -565,9 +572,14 @@ test(
           await mainNav.getByRole("link", { name: "Showcase" }).click();
           await expect(page).toHaveURL(origin + "/showcase/");
           await page.getByRole("button", { name: "Menu" }).click();
-          await mainNav.getByRole("link", { name: "Examples" }).click();
-          await expect(page).toHaveURL(origin + "/#examples");
-          await expect(page.locator("#examples")).toBeInViewport();
+          await mainNav.getByRole("link", { name: "Features" }).click();
+          await expect(page).toHaveURL(origin + "/features/");
+          await expect(page.getByRole("heading", { level: 1 })).toHaveText("Apps your team and AI can use together");
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          const featureAudit = await new AxeBuilder({ page })
+            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+            .analyze();
+          assert.deepEqual(featureAudit.violations.map(v => v.id), []);
           await page.getByRole("button", { name: "Menu" }).click();
           await mainNav.getByRole("link", { name: "Documentation" })
             .click();

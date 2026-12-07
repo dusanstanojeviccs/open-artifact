@@ -6,6 +6,7 @@ export default function NotFound() {
     <div className="not-found">
       <Head>
         <title>Page not found — Open Artifact</title>
+        <meta name="description" content="This Open Artifact page could not be found. Visit the homepage or browse the documentation to find your way." />
         <meta name="robots" content="noindex" />
       </Head>
       <Brand />

@@ -1,4 +1,4 @@
-import Head from "next/head";
+import PageMetadata from "../components/PageMetadata";
 import Link from "next/link";
 import { useState } from "react";
 import Arrow from "../components/Arrow";
@@ -22,29 +22,11 @@ export default function Home() {
   const [client, setClient] = useState("codex");
   return (
     <div className="landing">
-      <Head>
-        <title>Open Artifact — Artifacts For all Agents</title>
-        <meta
-          name="description"
-          content="An artifact is anything an AI makes for you that you'd put in front of someone: a design, a deck, a document, a dashboard, or a small interactive tool."
-        />
-        <link rel="canonical" href="https://openartifact.sh/" />
-        <meta
-          property="og:title"
-          content="Open Artifact — Artifacts For all Agents"
-        />
-        <meta
-          property="og:description"
-          content="An artifact is anything an AI makes for you that you'd put in front of someone: a design, a deck, a document, a dashboard, or a small interactive tool."
-        />
-        <meta property="og:url" content="https://openartifact.sh/" />
-        <meta property="og:type" content="website" />
-        <meta
-          property="og:image"
-          content="https://openartifact.sh/social.png"
-        />
-        <meta name="twitter:card" content="summary_large_image" />
-      </Head>
+      <PageMetadata
+        title="Open Artifact — Self-hosted apps and presentations for AI agents"
+        description="Build apps and presentations with your AI assistant through MCP. Host them on your own server, save changes in SQLite, and share them with your team."
+        path="/"
+      />
       <SiteHeader />
       <main id="main" className="page-frame">
         <section className="hero section-pad">

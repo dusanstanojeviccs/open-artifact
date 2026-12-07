@@ -39,29 +39,17 @@ export default {
       </span>
     ),
   },
+  head: null,
   useNextSeoProps() {
-    return { titleTemplate: "%s — Open Artifact" };
-  },
-  head() {
-    const { asPath } = useRouter();
-    const path = asPath.split(/[?#]/)[0];
-    return (
-      <>
-        <meta
-          name="description"
-          content="How to run Open Artifact, connect an AI client, and use apps with saved state and shared access."
-        />
-        <link
-          rel="canonical"
-          href={`https://openartifact.sh${path.endsWith("/") ? path : path + "/"}`}
-        />
-        <meta
-          property="og:image"
-          content="https://openartifact.sh/social.png"
-        />
-        <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary_large_image" />
-      </>
-    );
+    const { pathname } = useRouter();
+    const canonical = `https://openartifact.sh${pathname.replace(/\/$/, "")}/`;
+    return {
+      titleTemplate: "%s — Open Artifact",
+      canonical,
+      openGraph: {
+        type: "website",
+        url: canonical,
+      },
+    };
   },
 };
