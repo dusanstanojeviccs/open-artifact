@@ -66,7 +66,6 @@
 .coverflow-card[hidden] {
   display: none;
 }
-.coverflow-card a,
 .coverflow-card button {
   display: block;
   padding: 0;
@@ -80,7 +79,7 @@
   display: block;
   user-select: none;
 }
-.coverflow-card:has(a:focus-visible) {
+.coverflow-card:has(button:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -134,27 +133,77 @@
   color: #969dab;
   margin-left: 6px;
 }
-.coverflow-description {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 25px;
-  padding: 13px 0 24px;
+.coverflow-card button {
+  cursor: zoom-in;
+}
+.enlarge-hint {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #101114db;
+  color: white;
   font-size: 12px;
-  line-height: 1.6;
-  color: #aab1be;
-  min-height: 57px;
+  opacity: 0;
 }
-.coverflow-description a {
-  color: #cfd3da;
-  white-space: nowrap;
-  font-size: 11px;
+.coverflow-card button:is(:hover, :focus-visible) .enlarge-hint {
+  opacity: 1;
 }
-.coverflow-description a:hover {
-  text-decoration: underline;
+html:has(.gallery-dialog[open]) {
+  overflow: hidden;
 }
-.coverflow-description a span {
-  margin-left: 9px;
+.gallery-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  padding: clamp(12px, 2vw, 32px);
+  background: transparent;
+  color: #f2f2ef;
+  overscroll-behavior: contain;
+}
+.gallery-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gallery-dialog::backdrop {
+  background: rgb(8 9 11 / 92%);
+}
+.gallery-dialog-panel {
+  width: min(100%, 1152px);
+  margin-block: auto;
+}
+.gallery-dialog-panel img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 65dvh;
+  object-fit: contain;
+  margin-block: 12px;
+}
+.gallery-dialog-row, .gallery-dialog-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gallery-dialog-row {
+  justify-content: space-between;
+}
+.gallery-dialog-row h2 {
+  font-size: 20px;
+}
+.gallery-dialog-row button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #292b30;
+  color: white;
+  font-size: 20px;
 }
 .model-section {
   position: relative;
@@ -294,7 +343,7 @@
   padding-top: 3px;
 }
 .maker-note p {
-  font-size: clamp(16px, 1.6vw, 21px);
+  font-size: clamp(15px, 1.5vw, 19px);
   line-height: 1.75;
   color: #afb4be;
 }
@@ -304,7 +353,7 @@
 .maker-note .maker-signature {
   margin-top: 12px;
   color: #8b9099;
-  font-size: 18px;
+  font-size: 17px;
   font-style: italic;
   letter-spacing: -0.02em;
   text-align: right;
@@ -397,16 +446,6 @@
   .coverflow-controls i {
     margin-left: 2px;
   }
-  .coverflow-description {
-    display: block;
-    padding-block: 15px 20px;
-    min-height: 110px;
-    font-size: 12px;
-  }
-  .coverflow-description a {
-    display: inline-block;
-    padding-block: 12px 0;
-  }
   :is(.why-section, .open-source) {
     gap: 28px;
     padding-block: 40px 32px;
@@ -419,7 +458,7 @@
   }
   .maker-note .maker-signature {
     margin-top: 16px;
-    font-size: 16px;
+    font-size: 15px;
   }
 }
 
@@ -434,15 +473,21 @@
   padding-block: clamp(20px, 4vw, 54px);
 }
 .showcase-toolbar {
-  padding: 0 8px;
-  background: #141619;
+  padding: 0;
 }
 .showcase-toolbar .install-tabs {
   flex-wrap: wrap;
+  margin-inline-start: -14px;
+}
+@media (max-width: 700px) {
+  .showcase-toolbar .install-tabs {
+    margin-inline-start: -12px;
+  }
 }
 .template-gallery h1 {font-size:clamp(32px,5vw,62px);letter-spacing:-.05em;line-height:1.04;margin:0 0 24px}
 .template-gallery h2 {font-size:clamp(24px,3vw,36px);letter-spacing:-.035em;margin:28px 0 18px}
 .template-gallery h3 {font-size:14px;font-weight:650;margin:0}
 .template-gallery blockquote {max-width:78ch;margin:6px 0 24px;border-left:3px solid #d84633;padding:3px 14px;font-size:17px}
 .template-gallery picture, .template-gallery picture img {display:block;width:100%}
+.template-gallery picture {max-width:680px}
 .template-gallery picture img {height:auto;border:1px solid #b8b8b4;border-radius:8px}

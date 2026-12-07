@@ -3,6 +3,8 @@ import screenshots from "../examples/screenshots.json";
 
 export default function ArtifactGallery() {
   const [selected, setSelected] = useState(0);
+  const dialog = useRef(null);
+  const activeImage = useRef(null);
   const touch = useRef(null);
   const current = screenshots[selected];
   function go(index) {
@@ -54,7 +56,7 @@ export default function ArtifactGallery() {
               src={item.desktop.src}
               width={item.desktop.width}
               height={item.desktop.height}
-              alt={active ? `${item.name}. ${item.description}` : ""}
+              alt={active ? item.name : ""}
               draggable="false"
               fetchPriority={index === 0 ? "high" : "auto"}
             />
@@ -68,24 +70,19 @@ export default function ArtifactGallery() {
               hidden={!visible}
               aria-hidden={!active || undefined}
             >
-              {active ? (
-                <a
-                  href={item.desktop.src}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`View full-size screenshot: ${item.name}`}
-                >
-                  {content}
-                </a>
-              ) : (
-                <button
-                  tabIndex={-1}
-                  aria-label={`Show ${item.name}`}
-                  onClick={() => go(index)}
-                >
-                  {content}
-                </button>
-              )}
+              <button
+                ref={active ? activeImage : undefined}
+                tabIndex={active ? 0 : -1}
+                aria-label={`Enlarge: ${item.name}`}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  go(index);
+                  dialog.current.showModal();
+                }}
+              >
+                {content}
+                {active && <span className="enlarge-hint" aria-hidden="true">Enlarge</span>}
+              </button>
             </div>
           );
         })}
@@ -114,12 +111,30 @@ export default function ArtifactGallery() {
           </button>
         </div>
       </div>
-      <div className="coverflow-description">
-        <p>{current.description}</p>
-        <a href={current.desktop.src} target="_blank" rel="noopener noreferrer">
-          View screenshot <span aria-hidden="true">↗</span>
-        </a>
-      </div>
+      <dialog
+        ref={dialog}
+        className="gallery-dialog"
+        aria-labelledby="gallery-dialog-title"
+        onClose={() => activeImage.current?.focus({ preventScroll: true })}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dialog.current.close();
+        }}
+      >
+        <div className="gallery-dialog-panel">
+          <div className="gallery-dialog-row">
+            <span className="mono">{selected + 1} / {screenshots.length}</span>
+            <button aria-label="Close" onClick={() => dialog.current.close()}>×</button>
+          </div>
+          <img src={current.desktop.src} alt={current.name} width={current.desktop.width} height={current.desktop.height} />
+          <div className="gallery-dialog-row">
+            <h2 id="gallery-dialog-title">{current.name}</h2>
+            <div className="gallery-dialog-controls">
+              <button aria-label="Previous example" onClick={() => go(selected - 1)}>←</button>
+              <button aria-label="Next example" onClick={() => go(selected + 1)}>→</button>
+            </div>
+          </div>
+        </div>
+      </dialog>
     </section>
   );
 }

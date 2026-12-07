@@ -162,6 +162,18 @@ test(
         const viewport = page.viewportSize();
         await page.setViewportSize({width:390,height:844});
         await expect.poll(() => page.locator("picture img").evaluate(img => img.naturalWidth)).toBe(390);
+        for (const width of [390, 768, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          const frame = await page.locator("main").boundingBox();
+          const strip = await page.locator(".showcase-toolbar").boundingBox();
+          const label = await page.locator(".code-tab-label").first().boundingBox();
+          const heading = await page.locator("#sample-title").boundingBox();
+          const shot = await page.locator("picture img").boundingBox();
+          assert.equal(strip.x, frame.x + 1);
+          assert.equal(strip.width, frame.width - 2);
+          assert.equal(label.x, heading.x);
+          assert.equal(shot.width, Math.min(680, heading.width));
+        }
         await page.setViewportSize(viewport);
       });
 
@@ -233,6 +245,8 @@ test(
           await expect(
             page.locator('.artifact-gallery [role="tab"]'),
           ).toHaveCount(0);
+          await expect(page.getByText("Projects, tasks, and team capacity in one app.")).toHaveCount(0);
+          await expect(page.getByText("View screenshot")).toHaveCount(0);
           assert.equal(samples.length, 7);
           for (const [index, sample] of samples.entries()) {
             const current = page.locator(".coverflow-card.current");
@@ -243,10 +257,24 @@ test(
               "naturalWidth",
               sample.desktop.width,
             );
-            await expect(current.getByRole("link")).toHaveAttribute(
-              "href",
-              sample.desktop.src,
-            );
+            const enlarge = current.getByRole("button", { name: `Enlarge: ${sample.name}` });
+            await enlarge.click();
+            const modal = page.getByRole("dialog");
+            await expect(modal).toHaveAccessibleName(sample.name);
+            await expect(modal.getByRole("img")).toHaveAttribute("src", sample.desktop.src);
+            if (index === 0) {
+              await modal.getByRole("button", { name: "Previous example" }).click();
+              await expect(modal).toHaveAccessibleName(samples.at(-1).name);
+              await page.keyboard.press("ArrowRight");
+              await expect(modal).toHaveAccessibleName(sample.name);
+              await page.keyboard.press("Escape");
+            } else if (index === 1) {
+              await page.mouse.click(2, 2);
+            } else {
+              await modal.getByRole("button", { name: "Close" }).click();
+            }
+            await expect(modal).toHaveCount(0);
+            await expect(enlarge).toBeFocused();
             for (const size of ["desktop", "mobile"]) {
               const png = await readFile(
                 new URL(`../public${sample[size].src}`, import.meta.url),
@@ -529,10 +557,10 @@ test(
               `Homepage overflow at ${width}`,
             );
             const [headingSize, bodySize] = {
-              375: ["28px", "16px"],
-              768: ["28px", "16px"],
-              1280: ["44.8px", "20.48px"],
-              1920: ["48px", "21px"],
+              375: ["28px", "15px"],
+              768: ["28px", "15px"],
+              1280: ["44.8px", "19px"],
+              1920: ["48px", "19px"],
             }[width];
             for (const section of ["#open-source", "#why"]) {
               const heading = page.locator(section + " h2");

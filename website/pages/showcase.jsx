@@ -31,18 +31,20 @@ export default function Showcase({ examples }) {
         <link rel="canonical" href="https://openartifact.sh/showcase/" />
       </Head>
       <SiteHeader />
-      <main id="main" className="page-frame section-pad">
-        <h1>Showcase</h1>
+      <main id="main" className="page-frame">
+        <h1 className="section-pad">Showcase</h1>
         <div className="code-toolbar showcase-toolbar">
-          <TabSelector
-            tabs={examples.map(({ id, category }) => ({ id, label: category }))}
-            activeTab={activeId}
-            onTabChange={setActiveId}
-            tabGroup="showcase"
-            tabsLabel="Examples"
-          />
+          <div className="section-pad">
+            <TabSelector
+              tabs={examples.map(({ id, category }) => ({ id, label: category }))}
+              activeTab={activeId}
+              onTabChange={setActiveId}
+              tabGroup="showcase"
+              tabsLabel="Examples"
+            />
+          </div>
         </div>
-        <section role="tabpanel" id="showcase-panel" aria-labelledby={`showcase-tab-${activeId}`} tabIndex={0}>
+        <section className="section-pad" role="tabpanel" id="showcase-panel" aria-labelledby={`showcase-tab-${activeId}`} tabIndex={0}>
           <h2 id="sample-title">{sample.title}</h2>
           <h3>Prompt</h3>
           <blockquote>{sample.prompt}</blockquote>
