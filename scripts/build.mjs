@@ -6,7 +6,9 @@ import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 await mkdir("dist", { recursive: true });
+await build({entryPoints:["web/telemetry.js"], outfile:"dist/telemetry.js",bundle:true,minify:true,sourcemap:"external"});
 const result = await build({
+  sourcemap:"external",
   entryPoints: ["web/shell.jsx"],
   bundle: true,
   outfile: "dist/shell.js",

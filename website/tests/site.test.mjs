@@ -1,3 +1,4 @@
+import { templateShowcase } from "../examples/template-showcase.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -18,6 +19,8 @@ const paths = [
   "/docs/local/",
   "/docs/configuration/",
   "/docs/presentations/",
+  "/docs/templates/",
+  "/showcase/",
   "/docs/railway/",
   "/docs/connect/",
   "/docs/examples/",
@@ -133,6 +136,23 @@ test(
           );
         },
       );
+
+      await t.test("showcase displays one photographed app per template", async () => {
+        await visit("/showcase/");
+        assert.equal(new Set(templateShowcase.map(s => s.template)).size, templateShowcase.length);
+        for (const sample of templateShowcase) {
+          await page.getByRole("button", {name: sample.category, exact:true}).click();
+          await expect(page.locator("blockquote")).toHaveText(sample.prompt);
+          const screenshot = page.getByRole("img", {name:sample.alt});
+          await expect(screenshot).toHaveAttribute("src", `/screenshots/${sample.id}-desktop.png`);
+          await expect.poll(() => screenshot.evaluate(img => img.naturalWidth)).toBe(1200);
+        }
+        await expect(page.locator("iframe")).toHaveCount(0);
+        const viewport = page.viewportSize();
+        await page.setViewportSize({width:390,height:844});
+        await expect.poll(() => page.locator("picture img").evaluate(img => img.naturalWidth)).toBe(390);
+        await page.setViewportSize(viewport);
+      });
 
       await t.test(
         "actual artifact screenshots, brand, model logos and keyboard navigation",

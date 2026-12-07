@@ -1,0 +1,206 @@
+{
+  "id": "document",
+  "version": 2,
+  "name": "Document editor",
+  "description": "A sectioned MDX notebook for handbooks, incident reviews and manuscripts.",
+  "engine": "app",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 120
+      },
+      "sections": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 120
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 120
+                  },
+                  "mdx": {
+                    "type": "string",
+                    "maxLength": 12000
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 80,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "title",
+            "pages"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 40,
+        "minItems": 1
+      }
+    },
+    "required": [
+      "name",
+      "sections"
+    ],
+    "additionalProperties": false
+  },
+  "example": {
+    "name": "Engineering handbook",
+    "sections": [
+      {
+        "title": "Getting started",
+        "pages": [
+          {
+            "title": "Welcome",
+            "mdx": "## First day\n\nStart with the local environment."
+          }
+        ]
+      }
+    ]
+  },
+  "interaction": "Read state.sections and their pages. Use add_page with the destination section_id and optional before_id. Omit before_id to append. Use save_page with the page\u2019s current page_version, title and full MDX. Use move_page for reordering or moving between sections. All actions also require the normal artifact version and revision.",
+  "actions": {
+    "add_section": {
+      "description": "Append a section.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "add_page": {
+      "description": "Create a page in the specified section.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "section_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "before_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          },
+          "mdx": {
+            "type": "string",
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "section_id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "save_page": {
+      "description": "Update the title and MDX of a page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          },
+          "mdx": {
+            "type": "string",
+            "maxLength": 12000
+          }
+        },
+        "required": [
+          "page_id",
+          "page_version",
+          "title",
+          "mdx"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "move_page": {
+      "description": "Move a page to a section, optionally before another page.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "section_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "before_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "page_id",
+          "section_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "move_section": {
+      "description": "Move a section before another section or to the end.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "section_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "before_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "section_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

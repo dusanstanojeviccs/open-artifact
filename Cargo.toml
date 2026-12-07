@@ -6,12 +6,16 @@ rust-version = "1.89"
 license = "MIT"
 
 [dependencies]
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.22"
 hmac = "0.12.1"
 http = "1"
 include_dir = "0.7.4"
 jsonschema = { version = "0.64", default-features = false }
+opentelemetry = "0.33.1"
+opentelemetry_sdk = "0.33.1"
+opentelemetry-otlp = { version = "0.33.1", features = ["reqwest-rustls"] }
+url = "2"
 png = "0.18"
 rquickjs = "0.15"
 rusqlite = { version = "0.41", features = ["bundled"] }

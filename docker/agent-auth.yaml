@@ -1,0 +1,4 @@
+exporters:
+  otlphttp:
+    headers:
+      Authorization: Bearer ${env:TRACEWAY_TOKEN}

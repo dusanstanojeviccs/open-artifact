@@ -7,6 +7,24 @@ description: Build or update stateful React apps and built-in presentations on a
 
 An artifact is a single-page app or a built-in presentation, an immutable history of code versions, and a live JSON state object stored in its own SQLite database. Use the Open Artifact MCP tools. Read [the complete example](references/example.md) when building your first artifact. Read [component editing](references/components.md) when using or changing the included shadcn UI components. MCP exposes these as `artifact://skill/example` and `artifact://skill/components`; `get_building_skill` returns all three guides.
 
+## Start from a template
+
+Call `list_artifact_templates` to discover the server's catalog. Read `get_artifact_template({template_id})` for the creation data schema, example and interaction guide. Pass a title and matching data to `create_artifact_from_template`. For example:
+
+```json
+{"template_id":"todo","title":"Release checklist","data":{"tasks":[{"text":"Review the changelog"},{"text":"Run the tests","completed":true}]}}
+```
+
+Read the resulting artifact with `get_artifact`. Its `spec.template` records the originating template ID and version. For a checklist, read the task IDs in `state.tasks` and the installed action schemas in `spec.actions`. Call `run_artifact_action` with the artifact ID, action name (such as `set_completed`), input (such as `{"id":1,"completed":true}`), current version and revision as `expected_version` and `expected_revision`, and a fresh UUID as `request_id`. Reuse that UUID and identical arguments to retry a lost response. On a conflict, read the artifact again and reconcile before issuing a new call. For decks, use the presentation editing workflow below.
+
+For a handbook, postmortem tracker or book, discover `document`. Supply `name` and ordered `sections` with titled `pages` containing MDX. Use `add_page` and `move_page` with a destination section and optional before-page ID. Save a page with its current `page_version`. The reader supports Markdown and static Callout/Aside components. For a board, discover `kanban`. Supply `name` and `columns` with cards and optional checklist items. Move cards by ID and set explicit checked values. Inspect each manifest for exact fields and limits.
+
+## Follow live state
+
+Call `subscribe_artifact_state({"artifact_id":"UUID"})` for a current snapshot. Keep its `cursor` (code version and state revision) with the artifact ID. To subscribe, call the tool again with the same ID, `cursor`, and optionally `timeout_seconds` (0–30, default 20). Process each `status: "snapshot"` and advance to its cursor. On `status: "timeout"`, reuse the cursor. Resume this loop after reconnecting and stop calling when finished. Rapid commits may coalesce into one authoritative snapshot. If the code version changes, inspect the current action schemas again.
+
+For a write, use the exact version and revision your decision was based on. If another actor wins, keep the draft, compare it with the latest snapshot, and reconcile by stable record ID. Ask the user about competing edits to the same field. Submit a reconciled change with a new request ID. Use the original UUID only for an identical transport retry. In browser draft editors, capture the base when editing starts and pass it as the optional third argument to `action(name,input,{expected_version,expected_revision})`, or enforce an item-specific version in the action. Keep the iframe socket-free: the host manages authentication and delivery.
+
 ## Authoring workflow
 
 1. For a variation of an existing project UI, find the actual screen, follow its component and stylesheet imports, and inspect its logo, media, typography, and layout at the requested size. Before building, capture the real screen at a known CSS viewport with device scale factor 1. Save its PNG, viewport, component paths, stylesheet paths, asset paths, and the details to preserve with `save_project_reference`. Use `get_project_reference` to see the image and provenance again. Carry those assets and styles into the variations and vary the requested elements. Upload supported project media and render it with `useAsset`. Inline trusted project SVG markup when appropriate. Project-relative asset URLs cannot resolve inside the artifact.
@@ -28,7 +46,7 @@ Call `list_artifact_types` to discover supported types. For a slide deck, use `k
 
 Use `update_artifact({artifact_id,expected_version,slides})` to replace the slides. Titles and slides are versioned. Each slide has a title and optional body, bullets, notes, columns (`{title,body}`), and uploaded `image_asset_id` with `image_alt`. Layouts: `cover`, `content`, `columns`, `image`. An image layout requires an uploaded image ID and alt text. Create the deck first, upload its images, then update slides with IDs belonging to that artifact. Use 1–100 slides and keep content short enough to read on a slide. `?slide=2` selects a slide; reload and Back/Forward preserve navigation. Historical versions use their original slides. Speaker notes are shared content, not private presenter notes.
 
-Use `list_artifacts` to find existing work. `pin_artifact({artifact_id,pinned:true})` keeps an item at the top of the owner's library when requested. Apps use `kind: "app"` (the default) and the React contract below.
+Use `list_artifacts` to find existing work. Each result includes `artifact_type` (template ID, or `app` / `presentation` for artifacts created without a template) and its rendering `kind`. For example, `list_artifacts({"artifact_type":"todo","query":"launch"})` finds matching todo lists by title or UUID substring. Either filter can be omitted. `pin_artifact({artifact_id,pinned:true})` keeps an item at the top of the owner's library when requested. Apps use `kind: "app"` (the default) and the React contract below.
 
 ## React contract
 
@@ -60,7 +78,7 @@ export default function App() {
 }
 ```
 
-`useArtifact()` exposes shared `state`, `revision`, code `version`, trusted `actor` (`id`, `name`, `role`), `can_edit`, `action(name,input)`, and `refresh()`. Await and catch actions. Disable editing controls for `!can_edit`; show meaningful loading and errors. The host refreshes other visitors' changes every three seconds. Local input drafts belong in React `useState`; persistent changes go through actions. Action calls from a frame are serialized. A stale revision fails instead of overwriting someone else's update; refresh and let the user retry. Never blindly replay a conflicting destructive action.
+`useArtifact()` exposes shared `state`, `revision`, code `version`, trusted `actor` (`id`, `name`, `role`), `can_edit`, `action(name,input)`, and `refresh()`. Await and catch actions. Disable editing controls for `!can_edit`; show meaningful loading and errors. The host subscribes to committed state over a WebSocket and pushes snapshots into `useArtifact()`. Render from the hook so other viewers’ changes appear immediately. The host handles reconnects and HTTP fallback. Local input drafts belong in React `useState`; persistent changes go through actions. Action calls from a frame are serialized. A stale revision fails instead of overwriting someone else's update; refresh and let the user retry. Never blindly replay a conflicting destructive action.
 
 The library renders the first view as a read-only thumbnail with `can_edit: false` and an empty query. Make that view useful from the supplied state without running an action on mount. Save changes in response to user interaction. Thumbnails load images only; provide a poster or fallback for video and audio.
 

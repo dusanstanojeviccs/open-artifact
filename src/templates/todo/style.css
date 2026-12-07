@@ -1,0 +1,60 @@
+.checklist {
+  max-width: 42rem;
+  margin: auto;
+  padding: clamp(16px, 4vw, 40px);
+  font-size: 0.875rem;
+}
+.checklist .progress-summary {
+  color: var(--muted-foreground);
+  margin-bottom: 0.75rem;
+}
+.checklist .task-editor,
+.checklist li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.checklist .task-editor {
+  flex: 1;
+  min-width: 0;
+}
+.checklist .task-editor input {
+  flex: 1;
+  min-width: 0;
+}
+.checklist ul {
+  margin-top: 1rem;
+}
+.checklist li {
+  border-bottom: 1px solid var(--border);
+  padding: 0.625rem 0;
+}
+.checklist li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.checklist li > button[aria-label]:not([role="checkbox"]),
+.checklist .done {
+  color: var(--muted-foreground);
+}
+.checklist .done {
+  text-decoration: line-through;
+}
+.checklist [role="alert"] {
+  color: var(--destructive);
+}
+
+.checklist .rename-editor {
+  flex: 1;
+  min-width: 0;
+}
+.checklist .rename-editor [role="status"] {
+  margin-bottom: 0.5rem;
+  color: var(--muted-foreground);
+}
+.checklist .rename-editor .task-editor {
+  flex-wrap: wrap;
+}
+.checklist .rename-editor input {
+  min-width: min(9rem, 100%);
+}

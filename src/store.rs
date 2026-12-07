@@ -37,6 +37,7 @@ pub fn uuid(s: &str) -> Result<String> {
 
 #[derive(Clone)]
 pub struct Store {
+    pub changes: std::sync::Arc<crate::live::Changes>,
     _temporary: Option<std::sync::Arc<tempfile::TempDir>>,
     invitation_key: Hmac<Sha256>,
     pub root: PathBuf,
@@ -66,6 +67,8 @@ pub enum Kind {
 }
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Spec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<crate::templates::TemplateRef>,
     #[serde(default)]
     pub kind: Kind,
     #[serde(default)]
@@ -78,6 +81,13 @@ pub struct Spec {
     #[serde(default = "crate::components::defaults")]
     pub components: BTreeMap<String, String>,
 }
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArtifactSearch {
+    query: Option<String>,
+    artifact_type: Option<String>,
+}
+
 fn empty_state() -> Value {
     json!({})
 }
@@ -248,6 +258,7 @@ impl Store {
         fs::create_dir_all(root.join("artifacts"))?;
         let store = Self {
             _temporary: None,
+            changes: Default::default(),
             invitation_key: invitation_key(&root)?,
             root,
             max_artifact_bytes: 256 * 1024 * 1024,
@@ -387,6 +398,10 @@ impl Store {
         Ok(c)
     }
     pub fn list(&self) -> Result<Value> {
+        self.search(ArtifactSearch::default())
+    }
+    pub fn search(&self, filter: ArtifactSearch) -> Result<Value> {
+        let query = filter.query.unwrap_or_default().trim().to_lowercase();
         let c = self.catalog()?;
         let mut stmt =
             c.prepare("SELECT id,created_at,pinned FROM artifacts ORDER BY pinned DESC, created_at DESC, rowid DESC")?;
@@ -403,7 +418,21 @@ impl Store {
         let mut unavailable = vec![];
         for (id, created, pinned) in rows {
             match self.library_entry(&id, created, pinned) {
-                Ok(entry) => out.push(entry),
+                Ok(entry) => {
+                    let matches_type = filter
+                        .artifact_type
+                        .as_deref()
+                        .is_none_or(|t| entry["artifact_type"] == t);
+                    let matches_query = query.is_empty()
+                        || ["title", "id"].iter().any(|key| {
+                            entry[*key]
+                                .as_str()
+                                .is_some_and(|s| s.to_lowercase().contains(&query))
+                        });
+                    if matches_type && matches_query {
+                        out.push(entry);
+                    }
+                }
                 Err(error) => unavailable.push(json!({"id":id, "reason":error.1})),
             }
         }
@@ -428,8 +457,16 @@ impl Store {
                 [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
         let spec: Spec = serde_json::from_str(&raw)?;
+        let artifact_type =
+            spec.template
+                .as_ref()
+                .map(|t| t.id.as_str())
+                .unwrap_or(match spec.kind {
+                    Kind::App => "app",
+                    Kind::Presentation => "presentation",
+                });
         Ok(
-            json!({"id":id,"title":spec.title,"version":version,"created_at":created,"updated_at":updated,"pinned":pinned,"kind":spec.kind}),
+            json!({"id":id,"title":spec.title,"version":version,"created_at":created,"updated_at":updated,"pinned":pinned,"kind":spec.kind,"artifact_type":artifact_type}),
         )
     }
     pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
@@ -532,6 +569,25 @@ impl Store {
         }
         Ok((spec, bundle))
     }
+    pub fn live_state(
+        &self,
+        id: &str,
+        cursor: Option<crate::live::Cursor>,
+    ) -> Result<Option<crate::live::Snapshot>> {
+        let c = self.artifact(id)?;
+        let (version, revision) = cursor.map(|c| (c.version, c.revision)).unwrap_or((-1, -1));
+        // A single SQLite statement pairs the state with both committed counters.
+        let row = c.query_row("SELECT version, revision, json FROM state CROSS JOIN (SELECT MAX(version) AS version FROM versions) WHERE id=1 AND (version != ?1 OR revision != ?2)", [version, revision], |r| {
+            Ok((crate::live::Cursor { version: r.get(0)?, revision: r.get(1)? }, r.get::<_, String>(2)?))
+        }).optional()?;
+        row.map(|(cursor, raw)| {
+            Ok(crate::live::Snapshot {
+                cursor,
+                state: serde_json::from_str(&raw)?,
+            })
+        })
+        .transpose()
+    }
     pub fn get(&self, id: &str, version: Option<i64>, owner: bool) -> Result<Value> {
         let mut c = self.artifact(id)?;
         let tx = c.transaction()?;
@@ -615,6 +671,7 @@ impl Store {
             }
             return Err(e.into());
         }
+        self.changes.publish(id);
         Ok(json!({"artifact_id":id,"version":version+1}))
     }
     pub fn register(&self, r: Register) -> Result<Value> {
@@ -801,6 +858,7 @@ impl Store {
         )?;
         self.quota(&tx, &spec)?;
         tx.commit()?;
+        self.changes.publish(id);
         Ok(response)
     }
     fn invitation_code(&self, share_id: &str, code_hash: &str) -> String {

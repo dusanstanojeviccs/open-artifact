@@ -228,6 +228,21 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
   async function fetchState() {
     return api(`/api/artifacts/${id}${suffix}`, undefined, undefined, headers);
   }
+  function applyUpdate(d) {
+    const current = live.current;
+    if (d.version !== undefined && d.version !== current.version) {
+      setUpdated(true);
+      return;
+    }
+    if (d.revision !== undefined && d.revision < current.revision) return;
+    const permissionChanged =
+      d.can_edit !== current.can_edit || d.actor?.name !== current.actor?.name;
+    if (d.revision === current.revision && !permissionChanged) return;
+    if (d.revision === undefined && !permissionChanged) return;
+    live.current = { ...current, ...d };
+    setData(live.current);
+    send({ type: "snapshot", snapshot: snapshot(live.current) });
+  }
   async function load() {
     try {
       const d = await fetchState();
@@ -394,7 +409,13 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
         } else throw new Error("Unsupported artifact operation");
         if (active.current) send({ id: requestId, result });
       } catch (e) {
-        if (active.current && method === "action") {
+        if (active.current && method === "action" && e.status === 409) {
+          try {
+            applyUpdate(await fetchState());
+          } catch {
+            /* Reconnect will resync. */
+          }
+        } else if (active.current && method === "action") {
           actionLogs(e.diagnostics?.logs, actionContext.name);
           reportFailure(
             { message: e.message, stack: e.diagnostics?.stack },
@@ -404,7 +425,8 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
         }
         if (e instanceof TypeError)
           setConnection("Offline — changes cannot be saved");
-        if (active.current) send({ id: requestId, error: e.message });
+        if (active.current)
+          send({ id: requestId, error: e.message, status: e.status });
       }
     }
     const pop = () => send({ type: "snapshot", snapshot: { query: query() } });
@@ -417,42 +439,101 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
   }, [bundle, Boolean(data)]);
   useEffect(() => {
     if (!data) return;
-    let running = false;
-    const timer = setInterval(async () => {
-      if (running || document.hidden) return;
+    let disposed = false,
+      running = false,
+      revoked = false,
+      socket;
+    let lastMessage = 0,
+      lastAttempt = 0,
+      retryDelay = 1000;
+    function accessRevoked() {
+      revoked = true;
+      setConnection("Access revoked");
+      setError("Access has expired or been revoked.");
+      setBundle("");
+      socket?.close();
+    }
+    function connect() {
+      if (
+        historical ||
+        socket ||
+        disposed ||
+        revoked ||
+        !navigator.onLine ||
+        Date.now() - lastAttempt < retryDelay
+      )
+        return;
+      lastAttempt = Date.now();
+      const url = new URL(`/api/artifacts/${id}/live`, location.href);
+      url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+      try {
+        socket = new WebSocket(url);
+      } catch {
+        return;
+      }
+      const ws = socket;
+      ws.onopen = () => {
+        if (!disposed) ws.send(JSON.stringify({ link, test: testToken }));
+      };
+      ws.onmessage = ({ data }) => {
+        if (disposed || revoked || ws !== socket) return;
+        const update = JSON.parse(data);
+        if (update.revoked) return accessRevoked();
+        lastMessage = Date.now();
+        retryDelay = 1000;
+        setConnection("");
+        applyUpdate(update);
+      };
+      ws.onclose = () => {
+        if (ws !== socket) return;
+        socket = null;
+        lastMessage = 0;
+        retryDelay = Math.min(retryDelay * 2, 30000);
+      };
+    }
+    async function sync() {
+      if (disposed || revoked || running) return;
+      if (!navigator.onLine) {
+        offline();
+        return;
+      }
+      if (socket && Date.now() - (lastMessage || lastAttempt) > 10000)
+        socket.close();
+      connect();
+      if (lastMessage && Date.now() - lastMessage < 10000) return;
+      if (document.hidden) return;
       running = true;
       try {
         const d = await fetchState();
-        if (!active.current) return;
+        if (disposed || revoked) return;
         setConnection("");
-        if (d.version !== live.current.version) {
-          setUpdated(true);
-          return;
-        }
-        if (
-          d.revision > live.current.revision ||
-          d.can_edit !== live.current.can_edit
-        ) {
-          live.current = d;
-          setData(d);
-          send({ type: "snapshot", snapshot: snapshot(d) });
-        }
+        applyUpdate(d);
       } catch (e) {
-        setConnection(
-          e.status === 401
-            ? "Access revoked"
-            : "Offline — changes cannot be saved",
-        );
-        if (e.status === 401) {
-          setError("Access has expired or been revoked.");
-          setBundle("");
-        }
+        if (disposed || revoked) return;
+        if (e.status === 401 || e.status === 403) accessRevoked();
+        else setConnection("Offline — changes cannot be saved");
       } finally {
         running = false;
       }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [Boolean(data)]);
+    }
+    function offline() {
+      socket?.close();
+      setConnection("Offline — changes cannot be saved");
+    }
+    connect();
+    const timer = setInterval(sync, 3000);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      socket?.close();
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [Boolean(data), id, historical, link, testToken]);
   return (
     <div ref={viewer} className="viewer">
       {testToken !== undefined ? (

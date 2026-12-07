@@ -1,1 +1,15 @@
-{"index":{"title":"Home","type":"page","display":"hidden"},"docs":{"title":"Documentation","type":"page"}}
+{
+  "index": {
+    "title": "Home",
+    "type": "page",
+    "display": "hidden"
+  },
+  "docs": {
+    "title": "Documentation",
+    "type": "page"
+  },
+  "showcase": {
+    "title": "Showcase",
+    "type": "page"
+  }
+}

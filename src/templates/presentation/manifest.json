@@ -1,0 +1,100 @@
+{
+  "id": "presentation",
+  "version": 2,
+  "name": "Presentation",
+  "description": "A slide deck with presenter notes, keyboard navigation and slide links.",
+  "engine": "presentation",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "slides": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "layout": {
+              "enum": [
+                "cover",
+                "content",
+                "columns",
+                "image"
+              ]
+            },
+            "bullets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12,
+              "minItems": 0
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 3,
+              "minItems": 0
+            },
+            "image_asset_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "image_alt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "minItems": 1
+      }
+    },
+    "required": [
+      "slides"
+    ],
+    "additionalProperties": false
+  },
+  "example": {
+    "slides": [
+      {
+        "layout": "cover",
+        "title": "Design review"
+      },
+      {
+        "title": "Decisions",
+        "bullets": [
+          "Pick a direction"
+        ]
+      }
+    ]
+  },
+  "interaction": "Read spec.slides with get_artifact. Send the full revised slides array and expected_version to update_artifact. To add an image, upload_asset first, then use its asset ID on the slide. Link to a slide with ?slide=N (one-based).",
+  "actions": {}
+}

@@ -3,9 +3,9 @@
 }
 body {
   margin: 0;
-  background: #17191c;
-  color: #f5f3ed;
-  font-family: Arial, sans-serif;
+  background: var(--sidebar);
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
 }
 button {
   font: inherit;
@@ -13,7 +13,7 @@ button {
 }
 button:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid #ff6779;
+  outline: 2px solid var(--ring);
   outline-offset: 4px;
 }
 button:disabled {
@@ -36,10 +36,11 @@ button:disabled {
   width: min(100%, 1100px);
   min-height: 400px;
   aspect-ratio: 16/9;
-  background: #f3f0e7;
-  color: #292b29;
+  background: var(--card);
+  color: var(--card-foreground);
   padding: clamp(24px, 5vw, 64px);
-  border: 1px solid #53554c;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -49,7 +50,7 @@ button:disabled {
 .oa-slide-number {
   font: 11px monospace;
   letter-spacing: 1px;
-  color: #66695d;
+  color: var(--muted-foreground);
   margin: 0 0 24px;
 }
 .oa-slide h1 {
@@ -77,10 +78,6 @@ button:disabled {
   margin: 0;
   padding-left: 22px;
 }
-.oa-layout-cover {
-  background: #e8e4d8;
-  border-top: 5px solid #c54845;
-}
 .oa-layout-cover h1 {
   font-size: clamp(32px, 5.3vw, 72px);
   max-width: 900px;
@@ -92,7 +89,7 @@ button:disabled {
   margin-top: 12px;
 }
 .oa-slide-columns > section {
-  border-top: 1px solid #9a9f8c;
+  border-top: 1px solid var(--border);
   padding-top: 20px;
   overflow-wrap: anywhere;
 }
@@ -122,7 +119,7 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   padding: 14px 24px;
-  border-top: 1px solid #3c3e42;
+  border-top: 1px solid var(--border);
   font-size: 13px;
   gap: 15px;
 }
@@ -132,15 +129,15 @@ button:disabled {
   gap: 12px;
 }
 .oa-presentation-controls button {
-  border: 1px solid #62656b;
-  border-radius: 4px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   padding: 9px 13px;
   min-height: 40px;
 }
 .oa-presentation-controls button:hover {
-  background: #303338;
+  background: var(--accent);
 }
 .oa-presentation-controls [role="status"] {
   min-width: 55px;
@@ -154,20 +151,20 @@ button:disabled {
 }
 .oa-slide-overview button {
   aspect-ratio: 16/9;
-  background: #e8e4d8;
-  color: #292b29;
+  background: var(--card);
+  color: var(--card-foreground);
   border: 2px solid transparent;
   text-align: left;
   padding: 20px;
-  border-radius: 4px;
+  border-radius: 6px;
   overflow-wrap: anywhere;
 }
 .oa-slide-overview button[aria-current] {
-  border-color: #ff354b;
+  border-color: var(--primary);
 }
 .oa-slide-overview small {
   display: block;
-  color: #65695d;
+  color: var(--muted-foreground);
   margin-bottom: 16px;
 }
 .oa-slide-overview strong {
@@ -176,7 +173,7 @@ button:disabled {
 }
 .oa-speaker-notes {
   padding: 18px 24px;
-  border-top: 1px solid #3c3e42;
+  border-top: 1px solid var(--border);
   max-height: 40vh;
   overflow: auto;
 }
@@ -191,7 +188,7 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .oa-speaker-notes small {
-  color: #b4b8c0;
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 .oa-sr-only {

@@ -9,10 +9,13 @@ use tokio::{io::AsyncWriteExt, process::Command, sync::Semaphore};
 
 #[derive(Clone)]
 pub struct App {
+    pub backend: Option<Arc<crate::telemetry::Backend>>,
+    pub browser: Option<crate::telemetry::Browser>,
     pub previews: Arc<crate::preview::Previews>,
     pub config: Arc<Config>,
     pub store: Store,
     pub work: Arc<Semaphore>,
+    pub live_slots: Arc<Semaphore>,
     pub builds: Arc<Semaphore>,
     pub login_attempts: Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
     pub public_attempts: Arc<std::sync::Mutex<Vec<std::time::Instant>>>,
@@ -29,7 +32,9 @@ impl App {
             .await
             .map_err(Error::internal)?;
         let store = self.store.clone();
+        let context = opentelemetry::Context::current();
         tokio::task::spawn_blocking(move || {
+            let _context = context.attach();
             let _permit = permit;
             f(store)
         })
@@ -37,6 +42,9 @@ impl App {
         .map_err(Error::internal)?
     }
     pub async fn compile(&self, spec: &Spec) -> Result<String> {
+        crate::telemetry::operation("artifact.compile", vec![], self.compile_source(spec)).await
+    }
+    async fn compile_source(&self, spec: &Spec) -> Result<String> {
         let _permit = self.builds.acquire().await.map_err(Error::internal)?;
         let mut command = Command::new(self.config.node());
         command
@@ -75,14 +83,57 @@ impl App {
         String::from_utf8(output.stdout).map_err(Error::internal)
     }
     pub async fn tool(&self, name: &str, args: Value) -> Result<Value> {
+        let Some(backend) = &self.backend else {
+            return self.dispatch(name, args).await;
+        };
+        let tools = crate::mcp::tools();
+        let known = tools
+            .as_array()
+            .is_some_and(|items| items.iter().any(|t| t["name"] == name));
+        let result = crate::telemetry::operation(
+            "artifact.tool",
+            vec![opentelemetry::KeyValue::new(
+                "mcp.tool.name",
+                if known { name } else { "unknown" }.to_owned(),
+            )],
+            self.dispatch(name, args),
+        )
+        .await;
+        backend.tool_finished(result.is_ok());
+        result
+    }
+    async fn dispatch(&self, name: &str, args: Value) -> Result<Value> {
         if crate::review::handles(name) {
             return crate::review::call(self, name, args).await;
         }
         match name {
+            "subscribe_artifact_state" => crate::live::subscribe(self, args).await,
             "open_artifact_test" => crate::preview::open(self, string(&args, "artifact_id")?).await,
             "close_artifact_test" => crate::preview::close(self, &string(&args, "session_id")?),
-            "create_artifact" => {
-                let c: Create = serde_json::from_value(args)?;
+            "list_artifact_templates" => Ok(crate::templates::list()),
+            "get_artifact_template" => Ok(serde_json::to_value(crate::templates::get(&string(
+                &args,
+                "template_id",
+            )?)?)?),
+            "run_artifact_action" => {
+                let mut args = args;
+                let id = string(&args, "artifact_id")?;
+                args.as_object_mut().unwrap().remove("artifact_id");
+                let call = serde_json::from_value(args)?;
+                let actor = store::Actor::owner(&self.config.username);
+                self.blocking(move |s| s.action(&id, call, &actor)).await
+            }
+            "create_artifact" | "create_artifact_from_template" => {
+                let (c, template): (Create, _) = if name == "create_artifact" {
+                    (serde_json::from_value(args)?, None)
+                } else {
+                    let request = serde_json::from_value(args)?;
+                    let actor = store::Actor::owner(&self.config.username);
+                    let (create, reference) = self
+                        .blocking(move |_| crate::templates::instantiate(request, &actor))
+                        .await?;
+                    (create, Some(reference))
+                };
                 let presentation = c.kind == Kind::Presentation;
                 if presentation
                     && (!c.source.is_empty()
@@ -102,6 +153,7 @@ impl App {
                 };
                 components.extend(c.components);
                 let spec = Spec {
+                    template,
                     kind: c.kind,
                     source: if presentation {
                         crate::presentation::source(&c.slides)?
@@ -244,7 +296,10 @@ impl App {
                     )
                 }
             }
-            "list_artifacts" => self.blocking(|s| s.list()).await,
+            "list_artifacts" => {
+                let filter = serde_json::from_value(args)?;
+                self.blocking(move |s| s.search(filter)).await
+            }
             "pin_artifact" => {
                 let id = string(&args, "artifact_id")?;
                 let pinned = args["pinned"]

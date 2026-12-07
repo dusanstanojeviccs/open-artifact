@@ -87,6 +87,7 @@ export default function Home() {
             <a href="#examples" onClick={() => setMenu(false)}>
               Examples
             </a>
+            <Link href="/showcase/">Showcase</Link>
             <Link href="/docs/">Documentation</Link>
             <a className="github-link" href={REPO}>
               <GithubIcon />

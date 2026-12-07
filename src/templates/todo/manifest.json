@@ -1,0 +1,127 @@
+{
+  "id": "todo",
+  "version": 3,
+  "name": "Todo list",
+  "description": "A shared checklist with stable task IDs and saved completion state.",
+  "engine": "app",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "tasks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 300,
+              "pattern": "\\S"
+            },
+            "completed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 200,
+        "minItems": 0
+      }
+    },
+    "required": [
+      "tasks"
+    ],
+    "additionalProperties": false
+  },
+  "example": {
+    "tasks": [
+      {
+        "text": "Review the brief",
+        "completed": true
+      },
+      {
+        "text": "Share a first draft"
+      }
+    ]
+  },
+  "interaction": "Read state.tasks, version and revision with get_artifact. Use run_artifact_action with a listed action and its input. Use task IDs from current state. Reuse the same request_id when retrying the same call.",
+  "actions": {
+    "add_task": {
+      "description": "Append a task.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "set_completed": {
+      "description": "Set completion for one task.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "completed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rename_task": {
+      "description": "Edit task text.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "remove_task": {
+      "description": "Delete one task.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

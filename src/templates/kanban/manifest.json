@@ -1,0 +1,246 @@
+{
+  "id": "kanban",
+  "version": 2,
+  "name": "Kanban board",
+  "description": "A multi-column board with movable cards and task checklists.",
+  "engine": "app",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 120
+      },
+      "columns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "pattern": "\\S",
+              "maxLength": 120
+            },
+            "cards": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "maxLength": 120
+                  },
+                  "completed": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "maxLength": 120
+                        },
+                        "checked": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 32,
+                    "minItems": 0
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 64,
+              "minItems": 0
+            }
+          },
+          "required": [
+            "title",
+            "cards"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 16,
+        "minItems": 1
+      }
+    },
+    "required": [
+      "name",
+      "columns"
+    ],
+    "additionalProperties": false
+  },
+  "example": {
+    "name": "Release board",
+    "columns": [
+      {
+        "title": "Ready",
+        "cards": [
+          {
+            "title": "Write release notes",
+            "items": [
+              {
+                "text": "Review changes"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "In progress",
+        "cards": []
+      },
+      {
+        "title": "Done",
+        "cards": []
+      }
+    ]
+  },
+  "interaction": "Read state.columns, cards and checklist items for stable IDs. Add columns and cards, move a card to a column (optionally before another card), and set explicit booleans for cards or individual items. Moving a card preserves its checklist.",
+  "actions": {
+    "add_column": {
+      "description": "Append an empty column.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "add_card": {
+      "description": "Append a card to a column.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "column_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "column_id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "move_card": {
+      "description": "Place a card in a column.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "column_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "before_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "card_id",
+          "column_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "set_card_completed": {
+      "description": "Set completion for the whole card.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "completed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "card_id",
+          "completed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "add_item": {
+      "description": "Append a checklist item to a card.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "card_id",
+          "text"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "set_item_checked": {
+      "description": "Set completion of a checklist item.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "item_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "checked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "card_id",
+          "item_id",
+          "checked"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

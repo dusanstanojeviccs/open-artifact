@@ -15,7 +15,7 @@ pub(crate) fn tool(
     required: Vec<&str>,
     read_only: bool,
 ) -> Value {
-    json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},"annotations":{"readOnlyHint":read_only,"destructiveHint":false,"idempotentHint":read_only,"openWorldHint":false}})
+    json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},"annotations":{"readOnlyHint":read_only,"destructiveHint":name == "run_artifact_action","idempotentHint":read_only || name == "run_artifact_action","openWorldHint":false}})
 }
 pub fn tools() -> Value {
     let s = json!({"type":"string"});
@@ -78,8 +78,8 @@ pub fn tools() -> Value {
         ),
         tool(
             "list_artifacts",
-            "List artifacts owned by this server.",
-            json!({}),
+            "Search owned artifacts by title or UUID substring and/or exact artifact_type. Each result includes artifact_type (template ID, or app/presentation for artifacts created without a template) and kind (rendering engine). Omit filters to list all.",
+            json!({"query":s,"artifact_type":s}),
             vec![],
             true
         ),
@@ -98,8 +98,9 @@ pub fn tools() -> Value {
             false
         )
     ]);
-    let slide = json!({"type":"object","properties":{"title":s,"body":s,"notes":s,"layout":{"type":"string","enum":["cover","content","columns","image"]},"bullets":{"type":"array","maxItems":12,"items":s},"columns":{"type":"array","maxItems":3,"items":{"type":"object","properties":{"title":s,"body":s},"required":["title"],"additionalProperties":false}},"image_asset_id":{"type":["string","null"]},"image_alt":s},"required":["title"],"additionalProperties":false});
-    let slides = json!({"type":"array","minItems":1,"maxItems":100,"items":slide});
+    let slides = &crate::templates::get("presentation")
+        .expect("bundled presentation template")
+        .input_schema["properties"]["slides"];
     let file_map = json!({"type":"object","additionalProperties":{"type":"string"}});
     let patch = json!({"type":"object","additionalProperties":{"type":["string","null"]}});
     for item in list.as_array_mut().unwrap() {
@@ -115,6 +116,11 @@ pub fn tools() -> Value {
         }
     }
     list.as_array_mut().unwrap().extend([
+        tool("list_artifact_templates","Discover bundled templates. Read get_artifact_template for the selected template's data schema and interaction guide.",json!({}),vec![],true),
+        tool("get_artifact_template","Read the creation schema, example, supported actions and editing workflow.",json!({"template_id":s}),vec!["template_id"],true),
+        tool("create_artifact_from_template","Create an independent artifact from structured template data. Read get_artifact_template first.",json!({"template_id":s,"title":s,"data":{"type":"object"}}),vec!["template_id","title","data"],false),
+        tool("subscribe_artifact_state","Subscribe to committed state. Omit cursor for an initial snapshot. Repeat with its cursor to wait for the next snapshot; resume the same way after a disconnect. A timeout returns the same cursor.",json!({"artifact_id":id,"cursor":{"type":"object","properties":{"version":n,"revision":{"type":"integer","minimum":0}},"required":["version","revision"],"additionalProperties":false},"timeout_seconds":{"type":"integer","minimum":0,"maximum":30}}),vec!["artifact_id"],true),
+        tool("run_artifact_action","Run a registered action as the owner. Read get_artifact for the current action schemas, version and revision. Reuse the same UUID for retries of the identical call.",json!({"artifact_id":id,"action":s,"input":{},"expected_version":n,"expected_revision":{"type":"integer","minimum":0},"request_id":id}),vec!["artifact_id","action","input","expected_version","expected_revision","request_id"],false),
         tool("open_artifact_test","Open an isolated, editable copy of the current artifact for 15 minutes. Open the private returned URL in a local browser or Playwright. Inspect the iframe, click controls, take screenshots and reload to verify persistence. Test actions only change the copy.",json!({"artifact_id":id}),vec!["artifact_id"],false),
         tool("close_artifact_test","Discard a browser test copy and invalidate its private link.",json!({"session_id":s}),vec!["session_id"],false),
         tool("list_artifact_types","List supported artifact types and built-in presentation behavior.",json!({}),vec![],true),
@@ -166,7 +172,7 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
             } else {
                 "2025-11-25"
             };
-            json!({"protocolVersion":version,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"open-artifact","version":env!("CARGO_PKG_VERSION")},"instructions":"Read artifact://skill/build-artifact or call get_building_skill before creating an artifact. Use test_artifact_ui for a screenshot and interaction checks; compare project variations with review_artifact_design."})
+            json!({"protocolVersion":version,"capabilities":{"tools":{},"resources":{},"prompts":{}},"serverInfo":{"name":"open-artifact","version":env!("CARGO_PKG_VERSION")},"instructions":"Read artifact://skill/build-artifact or call get_building_skill before creating an artifact. Discover reusable templates with list_artifact_templates. Follow committed state with subscribe_artifact_state. Use test_artifact_ui for a screenshot and interaction checks; compare project variations with review_artifact_design."})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools()}),
@@ -183,6 +189,9 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
             }
             match app.tool(name, args).await {
                 Ok(mut value) => {
+                    if name == "subscribe_artifact_state" {
+                        auth::owner(&app, &headers).await?;
+                    }
                     for field in ["url", "invitation_url"] {
                         if let Some(path) = value[field].as_str() {
                             value[field] = json!(format!("{}{path}", app.config.public_url));
@@ -200,6 +209,9 @@ pub async fn handle(State(app): State<App>, headers: HeaderMap, body: Bytes) -> 
                         content.push(image);
                     }
                     json!({"content":content,"structuredContent":value,"isError":false})
+                }
+                Err(e) if e.0 == StatusCode::CONFLICT => {
+                    json!({"content":[{"type":"text","text":e.1}],"structuredContent":{"code":"conflict"},"isError":true})
                 }
                 Err(e) => json!({"content":[{"type":"text","text":e.1}],"isError":true}),
             }

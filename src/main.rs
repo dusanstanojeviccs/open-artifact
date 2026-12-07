@@ -2,6 +2,7 @@ mod auth;
 mod components;
 mod config;
 mod error;
+mod live;
 mod mcp;
 mod oauth;
 mod presentation;
@@ -10,6 +11,8 @@ mod review;
 mod sandbox;
 mod service;
 mod store;
+mod telemetry;
+mod templates;
 use crate::{
     config::Config,
     error::{Error, Result},
@@ -64,12 +67,16 @@ async fn run() -> Result<()> {
             "Run npm ci && npm run build before starting the server",
         ));
     }
+    let backend = telemetry::Backend::from_env()?;
     let app = App {
+        backend: backend.clone(),
+        browser: telemetry::Browser::from_env()?,
         previews: Default::default(),
         store: Store::new(config.data_dir.clone())?
             .with_limits(config.max_artifact_bytes, config.max_asset_bytes),
         config: Arc::new(config),
         work: Arc::new(Semaphore::new(8)),
+        live_slots: Arc::new(Semaphore::new(256)),
         builds: Arc::new(Semaphore::new(2)),
         login_attempts: Arc::new(Mutex::new(vec![])),
         public_attempts: Arc::new(Mutex::new(vec![])),
@@ -85,16 +92,39 @@ async fn run() -> Result<()> {
     let router = Router::new()
         .route("/healthz", get(|| async { Json(json!({"status":"ok"})) }))
         .route("/mcp", post(mcp::handle))
-        .route("/.well-known/oauth-protected-resource", get(oauth::resource_metadata))
-        .route("/.well-known/oauth-protected-resource/mcp", get(oauth::resource_metadata))
-        .route("/.well-known/oauth-authorization-server", get(oauth::metadata))
-        .route("/oauth/register", post(oauth::register).layer(DefaultBodyLimit::max(16 * 1024)))
-        .route("/oauth/token", post(oauth::exchange).layer(DefaultBodyLimit::max(8192)))
-        .route("/oauth/revoke", post(oauth::revoke).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(oauth::resource_metadata),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/mcp",
+            get(oauth::resource_metadata),
+        )
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(oauth::metadata),
+        )
+        .route(
+            "/oauth/register",
+            post(oauth::register).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/oauth/token",
+            post(oauth::exchange).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/oauth/revoke",
+            post(oauth::revoke).layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/oauth/authorize", get(index))
         .route("/oauth/complete", get(index))
         .route("/connections", get(index))
-        .route("/api/oauth/authorize", get(oauth::consent_details).post(oauth::consent).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/api/oauth/authorize",
+            get(oauth::consent_details)
+                .post(oauth::consent)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/api/oauth/connections", get(oauth::connections))
         .route("/api/oauth/connections/{id}", delete(oauth::disconnect))
         .route("/api/login", post(login).layer(DefaultBodyLimit::max(8192)))
@@ -106,19 +136,37 @@ async fn run() -> Result<()> {
             "/api/shares/{id}/redeem",
             post(redeem).layer(DefaultBodyLimit::max(8192)),
         )
-        .route("/api/shares/{id}", delete(revoke).patch(update_share).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/api/shares/{id}",
+            delete(revoke)
+                .patch(update_share)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/api/shares/{id}/rotate", post(rotate_share))
         .route("/api/artifacts/{id}", get(artifact))
+        .route("/api/artifacts/{id}/live", get(live::upgrade))
         .route("/api/artifacts/{id}/bundle", get(bundle))
         .route(
             "/api/artifacts/{id}/actions",
             post(action).layer(DefaultBodyLimit::max(128 * 1024)),
         )
         .route("/api/artifacts/{id}/assets/{asset}", get(asset))
-        .route("/api/artifacts/{id}/shares", get(shares).post(create_shares).delete(revoke_all_shares).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/api/artifacts/{id}/shares",
+            get(shares)
+                .post(create_shares)
+                .delete(revoke_all_shares)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/api/artifacts/{id}/export", get(export_artifact))
-        .route("/api/artifacts/{id}/sharing", axum::routing::patch(set_general_access).layer(DefaultBodyLimit::max(8192)))
-        .route("/api/public/{id}/open", post(open_public).layer(DefaultBodyLimit::max(8192)))
+        .route(
+            "/api/artifacts/{id}/sharing",
+            axum::routing::patch(set_general_access).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/api/public/{id}/open",
+            post(open_public).layer(DefaultBodyLimit::max(8192)),
+        )
         .route("/frame", get(frame))
         .route("/static/{file}", get(static_file))
         .route("/", get(index))
@@ -131,20 +179,37 @@ async fn run() -> Result<()> {
         ))
         .layer(middleware::from_fn_with_state(app.clone(), guard))
         .layer(middleware::from_fn(oauth::public_headers))
-        .layer(tower_http::trace::TraceLayer::new_for_http().make_span_with(|req: &Request| {
-            tracing::info_span!("request", method = %req.method(), path = %req.uri().path())
-        }))
+        .layer(
+            tower_http::trace::TraceLayer::new_for_http().make_span_with(|req: &Request| {
+                let route = req
+                    .extensions()
+                    .get::<axum::extract::MatchedPath>()
+                    .map_or("UNMATCHED", |p| p.as_str());
+                tracing::info_span!("request", method = %req.method(), route)
+            }),
+        )
         .with_state(app.clone());
+    let router = if let Some(b) = backend.clone() {
+        router.layer(middleware::from_fn_with_state(b, telemetry::request))
+    } else {
+        router
+    };
     let addr = std::net::SocketAddr::new(app.config.host.parse().unwrap(), app.config.port);
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!(%addr,"open-artifact ready");
-    axum::serve(
+    let result = axum::serve(
         listener,
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(shutdown())
     .await
-    .map_err(Error::internal)
+    .map_err(Error::internal);
+    if let Some(backend) = backend {
+        tokio::task::spawn_blocking(move || backend.shutdown())
+            .await
+            .map_err(Error::internal)?;
+    }
+    result
 }
 async fn shutdown() {
     #[cfg(unix)]
@@ -158,6 +223,7 @@ async fn shutdown() {
         let _ = tokio::signal::ctrl_c().await;
     }
 }
+const DEFAULT_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
     if !app.config.allow_outside_requests {
         let peer = req.extensions().get::<ConnectInfo<std::net::SocketAddr>>();
@@ -245,7 +311,10 @@ async fn guard(State(app): State<App>, req: Request, next: Next) -> Response {
         HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
     );
     if !h.contains_key("content-security-policy") {
-        h.insert("content-security-policy",HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"));
+        h.insert(
+            "content-security-policy",
+            HeaderValue::from_static(DEFAULT_CSP),
+        );
     }
     response
 }
@@ -314,7 +383,11 @@ async fn tool(
     Json(args): Json<Value>,
 ) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
-    Ok(Json(app.tool(&name, args).await?))
+    let value = app.tool(&name, args).await?;
+    if name == "subscribe_artifact_state" {
+        auth::owner(&app, &headers).await?;
+    }
+    Ok(Json(value))
 }
 async fn redeem(
     State(app): State<App>,
@@ -562,7 +635,27 @@ async fn open_public(
         json!({"artifact_id":artifact_id}),
     ))
 }
-async fn index(State(app): State<App>) -> Result<Response> {
+async fn index(State(app): State<App>, uri: http::Uri) -> Result<Response> {
+    if let Some(browser) = &app.browser
+        && (uri.path() == "/" || uri.path() == "/connections" || uri.path().starts_with("/a/"))
+        && uri.query().is_none()
+    {
+        let html = tokio::fs::read_to_string(app.config.app_dir.join("dist/index.html")).await?;
+        let html = html.replace(
+            "<script src=\"/static/shell.js",
+            &format!("{}<script src=\"/static/shell.js", browser.script()),
+        );
+        let mut response = axum::response::Html(html).into_response();
+        let csp = DEFAULT_CSP.replace(
+            "connect-src 'self'",
+            &format!("connect-src 'self' {}", browser.origin),
+        );
+        response.headers_mut().insert(
+            "content-security-policy",
+            HeaderValue::from_str(&csp).map_err(Error::internal)?,
+        );
+        return Ok(response);
+    }
     file(&app, "index.html", "text/html; charset=utf-8").await
 }
 async fn frame() -> Response {
@@ -574,7 +667,7 @@ async fn frame() -> Response {
 }
 async fn static_file(State(app): State<App>, Path(name): Path<String>) -> Result<Response> {
     let mime = match name.as_str() {
-        "shell.js" => "text/javascript; charset=utf-8",
+        "shell.js" | "telemetry.js" => "text/javascript; charset=utf-8",
         "openartifact.svg" | "icon.svg" => "image/svg+xml",
         "shell.css" => "text/css; charset=utf-8",
         _ => return Err(Error::missing()),

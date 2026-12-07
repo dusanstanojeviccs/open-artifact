@@ -106,6 +106,20 @@ try {
   const page = await context.newPage(),
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  if (process.argv.includes("--templates")) await captureTemplates(page);
+  else await captureGallery(page, errors);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  if (server?.exitCode === null) {
+    const exited = new Promise((r) => server.once("exit", r));
+    server.kill("SIGTERM");
+    await exited;
+  }
+  await rm(dir, { recursive: true, force: true });
+}
+
+async function captureGallery(page, errors) {
   const css = await readFile(join(website, "examples/artifacts.css"), "utf8"),
     manifest = [];
   for (const sample of samples) {
@@ -250,12 +264,10 @@ try {
           .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
         assert.equal(overflow, false, `${screen.id} ${size} overflows`);
         const imagePath = `/screenshots/${screen.id}-${size}.png`;
-        await frame
-          .locator("main")
-          .screenshot({
-            path: join(website, "public", imagePath),
-            animations: "disabled",
-          });
+        await frame.locator("main").screenshot({
+          path: join(website, "public", imagePath),
+          animations: "disabled",
+        });
         const png = await readFile(join(website, "public", imagePath));
         images[size] = {
           src: imagePath,
@@ -283,12 +295,38 @@ try {
   console.log(
     `Captured ${manifest.length * 2} screenshots from the actual local artifact runtime.`,
   );
-} finally {
-  await browser?.close();
-  if (server?.exitCode === null) {
-    const exited = new Promise((r) => server.once("exit", r));
-    server.kill("SIGTERM");
-    await exited;
+}
+
+async function captureTemplates(page) {
+  const { templateShowcase } =
+    await import("../examples/template-showcase.mjs");
+  const { templates } = await call("list_artifact_templates");
+  assert.deepEqual(
+    templateShowcase.map((s) => s.template).sort(),
+    templates.map((t) => t.id).sort(),
+  );
+  for (const sample of templateShowcase) {
+    const created = await call("create_artifact_from_template", {
+      template_id: sample.template,
+      title: sample.title,
+      data: sample.data,
+    });
+    for (const [size, width, height] of [
+      ["desktop", 1200, 780],
+      ["mobile", 390, 780],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(created.url, { waitUntil: "networkidle" });
+      const frame = page.frameLocator("iframe[sandbox]");
+      await expect(
+        frame.getByText(sample.readyText, { exact: true }).first(),
+      ).toBeVisible();
+      await page
+        .locator("iframe[sandbox]")
+        .screenshot({
+          path: join(output, sample.id + "-" + size + ".png"),
+          animations: "disabled",
+        });
+    }
   }
-  await rm(dir, { recursive: true, force: true });
 }

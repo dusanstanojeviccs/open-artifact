@@ -130,6 +130,21 @@ try {
   `,
   );
 
+  // The MDX parser must ship with the image and compile without registry access.
+  const documentTemplate = call("get_artifact_template", {
+    template_id: "document",
+  });
+  const document = call("create_artifact_from_template", {
+    template_id: "document",
+    title: "Offline handbook",
+    data: documentTemplate.example,
+  });
+  assert.equal(
+    call("get_artifact", { artifact_id: document.artifact_id }).spec.template
+      .id,
+    "document",
+  );
+
   // Keep all exports reachable so esbuild must resolve the entire component graph.
   const catalog = call("list_components");
   assert.equal(catalog.files.length, 58);

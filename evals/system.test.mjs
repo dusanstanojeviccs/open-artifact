@@ -1,3 +1,5 @@
+import { testLiveState } from "./live-state.mjs";
+import { testWorkspaces } from "./template-workspaces.mjs";
 import { reviewBrowser } from "./review-browser.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -1411,6 +1413,35 @@ test(
             ).contents.length,
             1,
           );
+          const { artifact_id } = await call("create_artifact_from_template", {
+            template_id: "todo",
+            title: "Stdio updates",
+            data: { tasks: [] },
+          });
+          const args = {
+            artifact_id,
+            cursor: { version: 1, revision: 0 },
+            timeout_seconds: 5,
+          };
+          const waiting = local.callTool({
+            name: "subscribe_artifact_state",
+            arguments: args,
+          });
+          await local.callTool({
+            name: "run_artifact_action",
+            arguments: {
+              artifact_id,
+              expected_version: 1,
+              expected_revision: 0,
+              action: "add_task",
+              input: { text: "Stdio edit" },
+              request_id: randomUUID(),
+            },
+          });
+          assert.equal(
+            (await waiting).structuredContent.state.tasks[0].text,
+            "Stdio edit",
+          );
         } finally {
           await local.close();
         }
@@ -1484,6 +1515,170 @@ test(
         );
         assert.equal((await get(artifact.artifact_id)).state.count, 70);
       },
+    );
+    await t.test(
+      "templates support discovery, structured creation, MCP actions and browser edits",
+      async () => {
+        const { templates } = await call("list_artifact_templates");
+        for (const id of ["todo", "presentation"])
+          assert.ok(templates.some((t) => t.id === id));
+        const todo = await call("get_artifact_template", {
+          template_id: "todo",
+        });
+        const create = (template, data) =>
+          call("create_artifact_from_template", {
+            title: template.name,
+            template_id: template.id,
+            data,
+          });
+        const invalid = await client.callTool({
+          name: "create_artifact_from_template",
+          arguments: {
+            title: "Invalid",
+            template_id: "todo",
+            data: { tasks: [{ text: " " }] },
+          },
+        });
+        assert.ok(invalid.isError);
+        const { artifact_id } = await create(todo, todo.example);
+        const original = await get(artifact_id);
+        assert.deepEqual(original.spec.template, {
+          id: "todo",
+          version: todo.version,
+        });
+        const actions = Object.keys(todo.actions).sort();
+        assert.deepEqual(Object.keys(original.spec.actions).sort(), actions);
+        const command = {
+          artifact_id,
+          action: "add_task",
+          input: { text: "Publish notes" },
+          expected_version: original.version,
+          expected_revision: original.revision,
+          request_id: randomUUID(),
+        };
+        const added = await call("run_artifact_action", command);
+        assert.deepEqual(await call("run_artifact_action", command), added);
+        const stale = await client.callTool({
+          name: "run_artifact_action",
+          arguments: { ...command, request_id: randomUUID() },
+        });
+        assert.ok(stale.isError);
+        const task = added.state.tasks.at(-1);
+        assert.equal(task.text, "Publish notes");
+        let revision = added.revision;
+        for (const [action, input] of [
+          ["rename_task", { id: task.id, text: "Publish release notes" }],
+          ["set_completed", { id: task.id, completed: true }],
+          ["remove_task", { id: task.id }],
+        ]) {
+          const result = await call("run_artifact_action", {
+            ...command,
+            action,
+            input,
+            expected_revision: revision,
+            request_id: randomUUID(),
+          });
+          revision = result.revision;
+        }
+        assert.deepEqual(
+          (await get(artifact_id)).state.tasks,
+          original.state.tasks,
+        );
+        const preview = await call("open_artifact_test", { artifact_id });
+        const page = await browser.newPage({
+          viewport: { width: 390, height: 844 },
+        });
+        try {
+          await page.goto(preview.url);
+          const ui = page.frameLocator(preview.frame_selector);
+          await ui
+            .getByRole("textbox", { name: "New task" })
+            .fill("Browser task");
+          await ui.getByRole("button", { name: "Add task" }).click();
+          await ui.getByRole("checkbox", { name: "Browser task" }).click();
+          await expect(
+            ui.getByRole("checkbox", { name: "Browser task" }),
+          ).toBeChecked();
+          await expect(
+            ui.getByRole("button", { name: "Remove Browser task" }),
+          ).toBeEnabled();
+          await ui.getByRole("button", { name: "Rename Browser task" }).click();
+          const name = ui.getByRole("textbox", { name: "Task name" });
+          await name.fill("Renamed in browser");
+          await name.press("Enter");
+          await expect(
+            ui.getByRole("checkbox", { name: "Renamed in browser" }),
+          ).toBeChecked();
+          await page.reload();
+          await expect(
+            ui.getByRole("checkbox", { name: "Renamed in browser" }),
+          ).toBeChecked();
+        } finally {
+          await page.close();
+          await call("close_artifact_test", { session_id: preview.session_id });
+        }
+        const deck = await call("get_artifact_template", {
+          template_id: "presentation",
+        });
+        const created = await create(deck, deck.example);
+        await call("update_artifact", {
+          artifact_id: created.artifact_id,
+          expected_version: created.version,
+          slides: [{ title: "Revised" }],
+        });
+        const legacyDeck = await call("create_artifact", {
+          title: "Legacy deck",
+          kind: "presentation",
+          slides: [{ title: "First slide" }],
+        });
+        const all = (await call("list_artifacts")).artifacts;
+        assert.ok(all.every((a) => typeof a.artifact_type === "string"));
+        assert.equal(
+          all.find((a) => a.id === first.artifact_id).artifact_type,
+          "app",
+        );
+        const search = async (args) =>
+          (await call("list_artifacts", args)).artifacts;
+        const matching = await search({
+          query: todo.name.toUpperCase(),
+          artifact_type: "todo",
+        });
+        assert.deepEqual(
+          matching.map((a) => [a.id, a.kind, a.artifact_type]),
+          [[artifact_id, "app", "todo"]],
+        );
+        assert.deepEqual(
+          await search({ query: artifact_id, artifact_type: "app" }),
+          [],
+        );
+        assert.deepEqual(
+          (await search({ query: created.artifact_id })).map(
+            (a) => a.artifact_type,
+          ),
+          ["presentation"],
+        );
+        const deckIds = (await search({ artifact_type: "presentation" })).map(
+          (a) => a.id,
+        );
+        assert.ok(
+          deckIds.includes(created.artifact_id) &&
+            deckIds.includes(legacyDeck.artifact_id),
+        );
+        const revised = await get(created.artifact_id);
+        assert.equal(revised.spec.slides[0].title, "Revised");
+        assert.deepEqual(revised.spec.template, {
+          id: "presentation",
+          version: deck.version,
+        });
+      },
+    );
+    await t.test(
+      "browser sockets and MCP subscriptions converge on committed state",
+      () => testLiveState({ browser, client, call, origin, ownerCookie }),
+    );
+    await t.test(
+      "document and kanban showcase templates support persistent browser workflows",
+      () => testWorkspaces({ call, browser, client }),
     );
     await t.test(
       "rotating owner credentials invalidates existing owner sessions",

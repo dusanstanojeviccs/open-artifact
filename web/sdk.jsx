@@ -6,6 +6,7 @@ const listeners = new Set(),
   assets = new Map();
 let seq = 0;
 function emit(next) {
+  if (next.revision !== undefined && next.revision < snapshot.revision) return;
   snapshot = { ...snapshot, ...next };
   for (const fn of listeners) fn();
 }
@@ -32,7 +33,8 @@ window.addEventListener("message", (event) => {
   if (!p) return;
   clearTimeout(p.timer);
   pending.delete(msg.id);
-  if (msg.error) p.reject(new Error(msg.error));
+  if (msg.error)
+    p.reject(Object.assign(new Error(msg.error), { status: msg.status }));
   else p.resolve(msg.result);
 });
 const subscribe = (fn) => {
@@ -44,14 +46,14 @@ export function useArtifact() {
   const value = useSyncExternalStore(subscribe, () => snapshot);
   return { ...value, action, refresh };
 }
-export function action(name, input = {}) {
-  // Serialize actions from this frame so rapid clicks see the latest acknowledged revision.
+export function action(name, input = {}, base = {}) {
+  // Queue rapid clicks against the last acknowledgement. Draft editors can pin their base.
   const task = queue.then(async () => {
     const result = await rpc("action", {
       action: name,
       input,
-      expected_revision: snapshot.revision,
-      expected_version: snapshot.version,
+      expected_revision: base.expected_revision ?? snapshot.revision,
+      expected_version: base.expected_version ?? snapshot.version,
       request_id: crypto.randomUUID(),
     });
     if (result.revision >= snapshot.revision) emit(result);
@@ -63,7 +65,7 @@ export function action(name, input = {}) {
 export async function refresh() {
   const next = await rpc("refresh");
   emit(next);
-  return next;
+  return snapshot;
 }
 export function useQueryParam(key, fallback = "") {
   const value = useSyncExternalStore(subscribe, () =>

@@ -3,5 +3,6 @@
   "@base-ui/react", "class-variance-authority", "clsx", "tailwind-merge",
   "cmdk", "date-fns", "embla-carousel-react", "input-otp", "react-day-picker",
   "react-hook-form", "@hookform/resolvers/zod", "react-resizable-panels",
-  "recharts", "sonner", "vaul", "zod"
+  "recharts", "sonner", "vaul", "zod",
+  "mdast-util-from-markdown", "mdast-util-mdx", "micromark-extension-mdxjs"
 ]

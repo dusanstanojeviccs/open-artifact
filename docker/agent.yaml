@@ -1,0 +1,37 @@
+receivers:
+  hostmetrics:
+    collection_interval: 60s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+      load: {}
+      disk: {}
+      network: {}
+processors:
+  resourcedetection:
+    detectors: [system]
+  resource:
+    attributes:
+      - key: service.name
+        action: upsert
+        value: ${env:TRACEWAY_SERVICE_NAME}
+  batch: {}
+exporters:
+  otlphttp:
+    endpoint: ${env:TRACEWAY_ENDPOINT}
+service:
+  pipelines:
+    metrics:
+      receivers: [hostmetrics]
+      processors: [resourcedetection, resource, batch]
+      exporters: [otlphttp]

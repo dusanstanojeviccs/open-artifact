@@ -5,11 +5,8 @@ import { serverOrigin, accessToken } from "./mcp-auth.mjs";
 const origin = serverOrigin(process.argv[2] || process.env.ARTIFACT_SERVER_URL);
 let version = "2025-11-25";
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
-for await (const line of lines) {
-  if (!line.trim()) continue;
-  let request;
+async function forward(line, request) {
   try {
-    request = JSON.parse(line);
     const response = await fetch(`${origin}/mcp`, {
       method: "POST",
       headers: {
@@ -22,7 +19,7 @@ for await (const line of lines) {
       redirect: "error",
       signal: AbortSignal.timeout(60000),
     });
-    if (response.status === 202) continue;
+    if (response.status === 202) return;
     if (!response.ok)
       throw new Error(`Artifact server returned HTTP ${response.status}`);
     const result = await response.json();
@@ -41,3 +38,27 @@ for await (const line of lines) {
     else console.error(error.message);
   }
 }
+
+const subscriptions = new Set();
+for await (const line of lines) {
+  if (!line.trim()) continue;
+  let request;
+  try {
+    request = JSON.parse(line);
+  } catch {
+    console.error("Invalid JSON-RPC request");
+    continue;
+  }
+  // An outstanding state wait must not block edits on the same connection.
+  if (
+    request?.method === "tools/call" &&
+    request.params?.name === "subscribe_artifact_state"
+  ) {
+    const task = forward(line, request);
+    subscriptions.add(task);
+    task.finally(() => subscriptions.delete(task));
+  } else {
+    await forward(line, request);
+  }
+}
+await Promise.all(subscriptions);

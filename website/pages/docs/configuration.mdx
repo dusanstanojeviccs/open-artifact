@@ -88,3 +88,49 @@ The container runs as UID 1000 after preparing the data volume. Give that user r
 ## Connected AI clients
 
 Browser authentication uses OAuth with PKCE. The server stores hashes of short-lived access tokens and rotating refresh tokens in its catalog. Authorization codes expire after five minutes and can be used once. Access tokens last one hour; an unused refresh token expires after 30 days. Disconnect clients from the library to revoke access immediately. Changing the admin credentials or public URL invalidates existing sessions and grants.
+
+
+## Live viewer connections
+
+For instant updates behind a reverse proxy, forward WebSocket upgrades for `/api/artifacts/{id}/live` to the same Open Artifact service. Set `PUBLIC_URL` to the external browser origin including the scheme and any non-default port. The viewer reconnects automatically and falls back to HTTP when a proxy cannot upgrade. MCP clients use the existing authenticated `/mcp` endpoint. [Follow updates and resolve stale edits](/docs/how-it-works/#live-collaboration).
+
+## Self-hosted telemetry
+
+Telemetry is optional. Configure it through the server environment. With the supplied Compose file, put the settings in a private `.env` alongside `compose.yaml` and run `docker compose up -d` to apply them.
+
+### Connect Traceway
+
+Create two projects on your Traceway instance. Choose React for the browser project and OpenTelemetry for the backend project. Copy each project's ingest token from its Connection page. The browser receives the browser token in the host page. Keep the backend token on the server.
+
+```dotenv
+TRACEWAY_BROWSER_URL=https://traceway.example.com
+TRACEWAY_BROWSER_TOKEN=YOUR_BROWSER_PROJECT_TOKEN
+OTEL_EXPORTER_OTLP_ENDPOINT=https://traceway.example.com/api/otel
+OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer YOUR_BACKEND_PROJECT_TOKEN"
+OTEL_SERVICE_NAME=open-artifact
+```
+
+The browser needs network access to the Traceway URL. Open the artifact library at its ordinary URL to start a browser session. In the browser project, look for events from `open-artifact-web`. Run an MCP tool such as `list_artifact_templates`, then check the backend project for the request trace, its completion log and the `open_artifact.tool.calls` metric. Allow at least one minute for periodic metric export.
+
+### Enable the packaged Docker agent
+
+The Docker image includes a collector for system metrics. With the image's default command, add these settings and recreate the container. Use the same backend project token as above.
+
+```dotenv
+TRACEWAY_AGENT_ENABLED=true
+TRACEWAY_AGENT_TOKEN=YOUR_BACKEND_PROJECT_TOKEN
+TRACEWAY_AGENT_SERVICE_NAME=open-artifact-container
+```
+
+The agent uses `OTEL_EXPORTER_OTLP_ENDPOINT` by default. Set `TRACEWAY_AGENT_ENDPOINT` to override its destination. It uses its own token for authentication. In the backend project, filter system metrics such as `system.memory.utilization` by the agent service name after a collection interval (60 seconds). The unprivileged agent sees the system resources visible inside its container.
+
+### Export backend signals to another collector
+
+Set the base URL of a reachable OTLP/HTTP receiver. In Compose, a collector in the same network can be addressed by its service name.
+
+```dotenv
+OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318
+OTEL_SERVICE_NAME=open-artifact
+```
+
+The server appends `/v1/traces`, `/v1/logs` and `/v1/metrics`. Enable all three pipelines on the collector. Set `OTEL_EXPORTER_OTLP_HEADERS` if the receiver requires authentication, or leave it empty for an unauthenticated receiver. Browser telemetry uses its own Traceway settings independently.

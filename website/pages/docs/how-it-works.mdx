@@ -14,12 +14,17 @@ The authenticated `/mcp` endpoint uses Streamable HTTP with JSON responses. It s
 | Tool | What it does |
 | --- | --- |
 | `list_artifact_types` | Describes app and presentation types, plus configured storage limits |
+| `list_artifact_templates` | Lists available templates with their IDs and versions |
+| `get_artifact_template` | Reads the creation schema, example and editing instructions |
+| `create_artifact_from_template` | Creates an artifact from a template, title and structured data |
+| `subscribe_artifact_state` | Returns the current state or waits for the next committed snapshot using a resumable cursor |
+| `run_artifact_action` | Runs an installed action as the owner with version and revision checks |
 | `create_artifact` | Creates an app or presentation and returns its UUID, version, and URL |
 | `update_artifact` | Updates App source, CSS, title, component files, or presentation slides |
 | `register_action` | Adds or replaces a state-changing backend action |
 | `upload_asset` | Saves image, video, or audio bytes locally |
 | `get_artifact` | Reads source, state, revision, and version history |
-| `list_artifacts` | Lists this owner’s apps and presentations, pinned first |
+| `list_artifacts` | Searches owned artifacts by title or UUID substring (`query`) and exact `artifact_type`. Results include the template type and rendering kind, pinned first |
 | `pin_artifact` | Pins or unpins an artifact in the library |
 | `list_components` | Lists bundled defaults or an artifact’s own files |
 | `get_component` | Reads actual component source, including older versions |
@@ -38,6 +43,20 @@ The authenticated `/mcp` endpoint uses Streamable HTTP with JSON responses. It s
 The same tool operations are available at `POST /api/tools/TOOL_NAME` with a bearer token and JSON body. The server advertises OAuth discovery metadata and supports authorization-code login with PKCE and rotating refresh tokens. Clients register exact callback URLs; the server does not fetch remote client metadata. There is also a dependency-free stdio adapter in `scripts/mcp-stdio.mjs`.
 
 The Docker image includes Firefox ESR for browser checks on hosted services such as Railway. Native installations look for Chromium or Google Chrome, and also recognize Microsoft Edge on Windows. Set `ARTIFACT_CHROMIUM` to the browser executable if it lives outside the usual paths. Chromium needs permission to start its OS sandbox under the service account. To run checks with an installed Firefox ESR, set `ARTIFACT_FIREFOX` to its executable. The browser worker uses the configured public origin to open a disposable test copy. MCP clients receive the screenshot as an image content block. Reference screenshots and check definitions are owner-only authoring data.
+
+## Creating from a template
+
+An assistant can ask the server which templates are installed, inspect one, and create an artifact by supplying data. For example, call `create_artifact_from_template` with:
+
+```json
+{
+  "template_id": "todo",
+  "title": "Launch checklist",
+  "data": { "tasks": [{ "text": "Review the release notes" }] }
+}
+```
+
+Open the returned URL to edit the list in a browser. An assistant can read the same tasks with `get_artifact` and add, rename, complete, reopen, or remove them with `run_artifact_action`. A presentation takes an array of slides and supports versioned deck edits with `update_artifact`. Each artifact owns its saved state and records the template version used to create it.
 
 ## An artifact is a small React app
 
@@ -106,7 +125,7 @@ SQLite commits state, revision, the actor audit event, and a retry receipt toget
 
 A code version captures App source, components, CSS, actions, and the asset manifest. State is live and has its own increasing revision. Editing the UI preserves state. Historical previews use live state and disable actions.
 
-When a state shape changes, the agent needs an explicit migration action. Viewers poll for updates every three seconds; a new code version asks them to reload.
+When a state shape changes, the agent needs an explicit migration action. The viewer prompts for a reload when the code version changes.
 
 ## Storage and access
 
@@ -145,3 +164,23 @@ QuickJS and SQLite run in the Rust process; this is not a separate OS container 
 | `website/` | This independent Next.js/Nextra static site |
 
 The UI catalog is an MIT-licensed shadcn source snapshot. `ui/manifest.json` records its provenance and upstream hashes; `ui/LICENSE.md` retains the license. A maintainer can refresh it with `scripts/vendor-ui.mjs`, then review adaptations and evals. The script is excluded from the runtime image.
+
+## Live collaboration
+
+Open the same artifact in two browsers. When either viewer saves an action, both receive the committed state over a same-origin WebSocket. The host manages the connection and updates React components using `useArtifact()`. Guest permissions are checked again before delivery, and test copies have their own channels. Self-hosted reverse proxies should forward WebSocket upgrades on `/api/artifacts/{id}/live`. If an upgrade fails, the viewer reads state over HTTP while reconnecting. Historical code views continue to refresh over HTTP.
+
+### Follow an artifact from MCP
+
+Call `subscribe_artifact_state` with `{"artifact_id":"<artifact UUID>"}`. The response contains `status: "snapshot"`, the full JSON state and a cursor such as `{"version":1,"revision":7}`. Pass that cursor in the next call:
+
+```json
+{"artifact_id":"<artifact UUID>","cursor":{"version":1,"revision":7},"timeout_seconds":20}
+```
+
+A state commit or code-version change returns a fresh snapshot. A timeout returns `status: "timeout"` and the same cursor. Repeat while interested. Stop by making no further calls. The default wait is 20 seconds, the maximum is 30, and zero checks immediately. This works over remote MCP and the stdio adapter. Cursors are scoped to one artifact. Save the last processed cursor to resume after a disconnect or server restart. Several rapid edits can arrive as one current snapshot.
+
+### Resolve concurrent edits
+
+Each action checks both the code version and the state revision inside its write transaction. Of two different writes against the same base, one can commit. A stale browser write rejects with HTTP status 409. The MCP tool reports `isError: true` and `structuredContent.code: "conflict"`. Keep the local draft, compare it with the newest state by stable item ID, and reapply only changes that still make sense. If two people edited the same field, let the user choose the value before resubmitting. For example, checking an item that is already checked needs no further write.
+
+A browser editor can capture the version and revision when a draft opens and pass them to `action(name, input, {expected_version, expected_revision})`. A document editor can also use its saved page version to detect competing edits to that page. MCP callers pass the cursor values to `run_artifact_action`. Use a fresh request UUID for a reconciled edit. For a lost response, retry the identical request with its original UUID and base.
