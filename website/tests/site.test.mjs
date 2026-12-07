@@ -146,14 +146,18 @@ test(
 
       await t.test("showcase displays one photographed app per template", async () => {
         await visit("/showcase/");
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText("Showcase");
+        await expect(page.locator("main")).toHaveCSS("border-inline-start-width", "1px");
         assert.equal(new Set(templateShowcase.map(s => s.template)).size, templateShowcase.length);
         for (const sample of templateShowcase) {
-          await page.getByRole("button", {name: sample.category, exact:true}).click();
+          await page.getByRole("tab", {name: sample.category, exact:true}).click();
           await expect(page.locator("blockquote")).toHaveText(sample.prompt);
           const screenshot = page.getByRole("img", {name:sample.alt});
           await expect(screenshot).toHaveAttribute("src", `/screenshots/${sample.id}-desktop.png`);
           await expect.poll(() => screenshot.evaluate(img => img.naturalWidth)).toBe(1200);
         }
+        await page.getByRole("tab", { selected: true }).press("Home");
+        await expect(page.getByRole("tabpanel", { name: templateShowcase[0].category })).toBeVisible();
         await expect(page.locator("iframe")).toHaveCount(0);
         const viewport = page.viewportSize();
         await page.setViewportSize({width:390,height:844});

@@ -1,5 +1,6 @@
 import Head from "next/head";
 import { useState } from "react";
+import TabSelector from "../components/TabSelector";
 import SiteHeader from "../components/SiteHeader";
 import { templateShowcase } from "../examples/template-showcase.mjs";
 
@@ -17,11 +18,12 @@ export function getStaticProps() {
 }
 
 export default function Showcase({ examples }) {
-  const [sample, choose] = useState(examples[0]);
+  const [activeId, setActiveId] = useState(examples[0].id);
+  const sample = examples.find(({ id }) => id === activeId);
   return (
     <div className="landing template-gallery">
       <Head>
-        <title>Template showcase — Open Artifact</title>
+        <title>Showcase — Open Artifact</title>
         <meta
           name="description"
           content="See the prompt and screenshot for each Open Artifact template: document editor, kanban board, todo list and presentation."
@@ -29,20 +31,18 @@ export default function Showcase({ examples }) {
         <link rel="canonical" href="https://openartifact.sh/showcase/" />
       </Head>
       <SiteHeader />
-      <main id="main">
-        <h1>Template showcase</h1>
-        <nav aria-label="Examples">
-          {examples.map((s) => (
-            <button
-              key={s.id}
-              aria-pressed={sample.id === s.id}
-              onClick={() => choose(s)}
-            >
-              {s.category}
-            </button>
-          ))}
-        </nav>
-        <section aria-labelledby="sample-title">
+      <main id="main" className="page-frame section-pad">
+        <h1>Showcase</h1>
+        <div className="code-toolbar showcase-toolbar">
+          <TabSelector
+            tabs={examples.map(({ id, category }) => ({ id, label: category }))}
+            activeTab={activeId}
+            onTabChange={setActiveId}
+            tabGroup="showcase"
+            tabsLabel="Examples"
+          />
+        </div>
+        <section role="tabpanel" id="showcase-panel" aria-labelledby={`showcase-tab-${activeId}`} tabIndex={0}>
           <h2 id="sample-title">{sample.title}</h2>
           <h3>Prompt</h3>
           <blockquote>{sample.prompt}</blockquote>
