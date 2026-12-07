@@ -163,12 +163,10 @@ test(
           "utf8",
         );
         const source = doc.match(/```jsx\n([\s\S]*?)```/)[1];
-        const css = doc.match(/```css\n([\s\S]*?)```/)[1];
         const actions = JSON.parse(doc.match(/```json\n([\s\S]*?)```/)[1]);
         first = await call("create_artifact", {
           title: "Shared counter",
           source,
-          css,
           initial_state: { count: 0, lastEditedBy: null },
           actions,
         });
@@ -518,23 +516,23 @@ test(
           artifact_id: id,
           version: 2,
         });
-        const source = original.spec.source
-          .replace(
-            "useArtifact,useQueryParam",
-            "useArtifact,useQueryParam,useAsset",
-          )
-          .replace(
-            "const {state,action,actor,can_edit,refresh}",
-            `const image=useAsset('${assetId}');\n  const video=useAsset('${videoId}');\n  const {state,action,actor,can_edit,refresh}`,
-          )
-          .replace(
-            "<small>SHARED COUNTER</small>",
-            '<small>SHARED COUNTER</small>{image&&<img src={image} alt="Uploaded pixel"/>}{video&&<video src={video} width={16} height={16} muted controls aria-label="Uploaded clip"/>}',
-          );
+        const source = `
+          import { useAsset } from '@artifact/sdk';
+          import Counter from '@/components/Counter';
+          export default function App() {
+            const image = useAsset('${assetId}');
+            const video = useAsset('${videoId}');
+            return <>
+              <Counter />
+              {image && <img src={image} alt="Uploaded pixel" />}
+              {video && <video src={video} width={16} height={16} muted controls aria-label="Uploaded clip" />}
+            </>;
+          }`;
         await call("update_artifact", {
           artifact_id: id,
           expected_version: current.version,
           source,
+          components: { "components/Counter.jsx": original.spec.source },
         });
         assert.ok(
           (await readdir(join(dir, "artifacts", id, "assets"))).every((name) =>
@@ -857,14 +855,14 @@ test(
           .toBe(1);
         assert.ok((await previewPage.screenshot()).length > 1000);
         await ui.getByRole("button", { name: "Add one" }).click();
-        await expect(ui.getByLabel("Count")).toHaveText(
+        await expect(ui.getByLabel("Count", { exact: true })).toHaveText(
           String(baseline.state.count + 1),
         );
         await previewPage.reload();
-        await expect(ui.getByLabel("Count")).toHaveText(
+        await expect(ui.getByLabel("Count", { exact: true })).toHaveText(
           String(baseline.state.count + 1),
         );
-        await ui.getByRole("button", { name: "Activity", exact: true }).click();
+        await ui.getByRole("tab", { name: "Activity", exact: true }).click();
         await previewPage.reload();
         await expect(ui.getByText("Last updated by Owner.")).toBeVisible();
         assert.equal(
@@ -919,7 +917,7 @@ test(
           .click();
         const frame = page.frameLocator("iframe");
         await expect(
-          frame.getByRole("heading", { name: "Make it count." }),
+          frame.getByRole("heading", { name: "Current count" }),
         ).toBeVisible();
         await expect(frame.getByAltText("Uploaded pixel")).toBeVisible();
         assert.equal(
@@ -947,19 +945,19 @@ test(
           .toBeCloseTo(0.6, 1);
         const before = (await get(first.artifact_id)).state.count;
         await frame.getByRole("button", { name: "Add one" }).click();
-        await expect(frame.getByLabel("Count")).toHaveText(String(before + 1));
+        await expect(frame.getByLabel("Count", { exact: true })).toHaveText(
+          String(before + 1),
+        );
         await page.reload();
-        await expect(frame.getByLabel("Count")).toHaveText(String(before + 1));
-        await frame
-          .getByRole("button", { name: "Activity", exact: true })
-          .click();
+        await expect(frame.getByLabel("Count", { exact: true })).toHaveText(
+          String(before + 1),
+        );
+        await frame.getByRole("tab", { name: "Activity", exact: true }).click();
         await expect(page).toHaveURL(/\?tab=activity$/);
         await expect(frame.getByText("Last updated by Owner.")).toBeVisible();
         await page.reload();
         await expect(frame.getByText("Last updated by Owner.")).toBeVisible();
-        await frame
-          .getByRole("button", { name: "Counter", exact: true })
-          .click();
+        await frame.getByRole("tab", { name: "Counter", exact: true }).click();
         await expect(page).toHaveURL(/\?tab=counter$/);
         await page.goBack();
         await expect(frame.getByText("Last updated by Owner.")).toBeVisible();
@@ -1067,18 +1065,14 @@ test(
         await page
           .getByRole("menuitemradio", { name: "Preview v1", exact: true })
           .click();
-        await frame
-          .getByRole("button", { name: "Counter", exact: true })
-          .click();
+        await frame.getByRole("tab", { name: "Counter", exact: true }).click();
         await expect(
           frame.getByRole("button", { name: "Add one" }),
         ).toBeDisabled();
         await page.getByRole("button", { name: /^Artifact menu:/ }).click();
         await page.getByRole("menuitem", { name: "Version history" }).click();
         await page.getByRole("menuitemradio", { name: /Live ·/ }).click();
-        await frame
-          .getByRole("button", { name: "Counter", exact: true })
-          .click();
+        await frame.getByRole("tab", { name: "Counter", exact: true }).click();
         await page.screenshot({
           path: "evals/results/artifact.png",
           fullPage: true,
@@ -1102,18 +1096,21 @@ test(
           .fill(share.code);
         await guestPage.getByRole("button", { name: "Open artifact" }).click();
         const guestFrame = guestPage.frameLocator("iframe");
-        await expect(guestFrame.getByText("Welcome, Ada.")).toBeVisible();
+        await expect(guestFrame.getByText("Signed in as Ada.")).toBeVisible();
         await guestFrame.getByRole("button", { name: "Add one" }).click();
-        await expect(guestFrame.getByLabel("Count")).toHaveText(
+        await expect(
+          guestFrame.getByLabel("Count", { exact: true }),
+        ).toHaveText(String(before + 2));
+        await expect(frame.getByLabel("Count", { exact: true })).toHaveText(
           String(before + 2),
+          {
+            timeout: 10000,
+          },
         );
-        await expect(frame.getByLabel("Count")).toHaveText(String(before + 2), {
-          timeout: 10000,
-        });
         await guestPage.reload();
-        await expect(guestFrame.getByLabel("Count")).toHaveText(
-          String(before + 2),
-        );
+        await expect(
+          guestFrame.getByLabel("Count", { exact: true }),
+        ).toHaveText(String(before + 2));
         assert.equal((await get(first.artifact_id)).state.lastEditedBy, "Ada");
         assert.deepEqual(errors, []);
         await context.close();

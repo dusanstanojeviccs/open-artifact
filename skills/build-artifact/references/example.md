@@ -8,40 +8,55 @@ Call `create_artifact` with the following fields (serialize them into JSON for M
 
 `source`:
 ```jsx
-import {useState} from 'react';
-import {useArtifact,useQueryParam} from '@artifact/sdk';
-export default function App() {
-  const {state,action,actor,can_edit,refresh} = useArtifact();
-  const [tab,setTab] = useQueryParam('tab','counter');
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  async function add() {
-    setBusy(true); setError('');
-    try { await action('increment',{by:1}); }
-    catch(e) { setError(e.message); try { await refresh(); } catch {} }
-    finally { setBusy(false); }
-  }
-  return <main>
-    <small>SHARED COUNTER</small><h1>Make it count.</h1>
-    <p>Welcome, {actor.name}.</p>
-    <nav><button onClick={()=>setTab('counter')}>Counter</button>
-      <button onClick={()=>setTab('activity')}>Activity</button></nav>
-    {tab==='activity' ? <p>Last updated by {state.lastEditedBy || 'nobody yet'}.</p>
-      : <section><output aria-label="Count">{state.count}</output>
-        <button disabled={busy||!can_edit} onClick={add}>Add one</button></section>}
-    {error&&<p role="alert">{error}</p>}
-  </main>;
-}
-```
+import { useState } from 'react';
+import { useArtifact, useQueryParam } from '@artifact/sdk';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-`css`:
-```css
-body{margin:0;background:#f2f1e9;color:#293d31;font-family:system-ui}
-main{max-width:640px;margin:auto;padding:64px 32px}
-small{font-size:10px;letter-spacing:2px}h1{font:48px Georgia,serif}
-nav{display:flex;gap:8px;margin:30px 0}button{padding:12px 22px;border:1px solid #a5b79e;border-radius:6px;background:#e3eadc;color:inherit;cursor:pointer}
-section{display:flex;align-items:center;gap:32px}output{font:96px Georgia,serif}
-button:disabled{opacity:.5;cursor:default}[role=alert]{color:#a43b2c}
+export default function App() {
+  const { state, action, actor, can_edit, refresh } = useArtifact();
+  const [tab, setTab] = useQueryParam('tab', 'counter');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function add() {
+    setBusy(true);
+    setError('');
+    try {
+      await action('increment', { by: 1 });
+    } catch (e) {
+      setError(e.message);
+      try { await refresh(); } catch { /* Keep the action error visible. */ }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-md space-y-4 p-4 sm:p-6">
+      <Tabs activationMode="manual" value={tab === 'activity' ? 'activity' : 'counter'} onValueChange={setTab}>
+        <TabsList aria-label="Counter views">
+          <TabsTrigger value="counter">Counter</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+        </TabsList>
+        <TabsContent value="counter" className="flex items-center justify-between gap-4 py-4">
+          <div>
+            <h1 className="text-sm font-medium text-muted-foreground">Current count</h1>
+            <output aria-label="Count" className="text-4xl font-semibold tabular-nums">
+              {state.count}
+            </output>
+          </div>
+          <Button onClick={add} disabled={busy || !can_edit}>Add one</Button>
+        </TabsContent>
+        <TabsContent value="activity" className="py-4">
+          {state.lastEditedBy ? `Last updated by ${state.lastEditedBy}.` : 'No changes yet.'}
+        </TabsContent>
+      </Tabs>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <p className="text-sm text-muted-foreground">Signed in as {actor.name}.</p>
+    </main>
+  );
+}
 ```
 
 `actions`:

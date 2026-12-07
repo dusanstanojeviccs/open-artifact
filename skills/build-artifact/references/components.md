@@ -17,8 +17,7 @@ Every new artifact owns a snapshot of 56 shadcn/ui components plus `lib/utils.ts
     "components/ui/button.tsx": "FULL_UPDATED_TSX_SOURCE",
     "components/ProjectSummary.tsx": "FULL_NEW_TSX_SOURCE"
   },
-  "source": "UPDATED_APP_SOURCE_IF_NEEDED",
-  "css": ":root { --primary: #17613c; --primary-foreground: #fff; --radius: .75rem; }"
+  "source": "UPDATED_APP_SOURCE_IF_NEEDED"
 }
 ```
 
@@ -30,18 +29,15 @@ Module paths are virtual, within `components/`, `hooks/`, or `lib/`, ending in `
 
 ```jsx
 import {useArtifact,useQueryParam} from '@artifact/sdk';
-import {Button} from '@/components/ui/button';
 import {Tabs,TabsList,TabsTrigger,TabsContent} from '@/components/ui/tabs';
 import {Card,CardHeader,CardTitle,CardContent} from '@/components/ui/card';
-import {Check} from 'lucide-react';
 
 export default function App() {
   const {state} = useArtifact();
   const [tab,setTab] = useQueryParam('tab','summary');
   return <main className="mx-auto max-w-3xl space-y-6 p-6 sm:p-10">
-    <h1 className="text-3xl font-semibold">Project notes</h1>
-    <Tabs value={tab} onValueChange={setTab}>
-      <TabsList><TabsTrigger value="summary">Summary</TabsTrigger>
+    <Tabs activationMode="manual" value={tab} onValueChange={setTab}>
+      <TabsList aria-label="Note views"><TabsTrigger value="summary">Summary</TabsTrigger>
         <TabsTrigger value="details">Details</TabsTrigger></TabsList>
       <TabsContent value="summary"><Card><CardHeader><CardTitle>Current note</CardTitle></CardHeader>
         <CardContent>{state.note || 'No note saved yet.'}</CardContent></Card></TabsContent>
@@ -59,9 +55,9 @@ The Docker image contains these packages and their transitive dependencies, Reac
 
 ## Theme and behavior
 
-Set semantic tokens in the artifact's `css`, using full CSS colors (`#17613c`, `oklch(...)`) rather than HSL number triplets. Common tokens: `--background`, `--foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--muted`, `--muted-foreground`, `--accent`, `--border`, `--ring`, `--radius`. Use `.dark { ... }` for dark overrides; the frame initializes `.dark` from the browser's color preference. Every token applies only inside this artifact.
+The shipped components inherit the frame’s semantic tokens. For a requested custom palette, override tokens in the artifact’s `css` using full CSS colors (`#17613c`, `oklch(...)`) rather than HSL number triplets. Common tokens: `--background`, `--foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--muted`, `--muted-foreground`, `--accent`, `--border`, `--ring`, `--radius`. Use `.dark { ... }` for dark overrides; the frame initializes `.dark` from the browser's color preference. Every token applies only inside this artifact.
 
-Tailwind scans App and all component source, so classes must be complete literals (`active ? 'bg-green-700' : 'bg-gray-200'`, not `bg-${color}-700`). The `css` field is plain CSS, not a Tailwind configuration: no `@apply`, `@plugin`, `@config`, external imports or runtime package installation. The compiler does not interpret user CSS as build configuration.
+Tailwind scans App and all component source, so classes must be complete literals (`active ? 'bg-accent' : 'bg-background'`, not `bg-${color}-700`). The `css` field is plain CSS, not a Tailwind configuration: no `@apply`, `@plugin`, `@config`, external imports or runtime package installation. The compiler does not interpret user CSS as build configuration.
 
 Dialog/menu/popover portals render inside the sandbox. Preserve their titles, descriptions, labels, trigger wiring, and focus behavior. Sidebar persistence was adapted to local React state because opaque frames cannot use cookies; persist its controlled `open` value through an action only when needed. Sonner uses system theme without a localStorage-based theme provider. Never add cookie/localStorage access to a component.
 
