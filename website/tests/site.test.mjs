@@ -507,6 +507,24 @@ test(
         "documentation search, theme and mobile navigation work",
         async () => {
           await visit("/docs/");
+          const themePicker = page.getByRole("combobox", { name: /Change theme/ });
+          for (const theme of ["Light", "Dark", "System"]) {
+            await themePicker.click();
+            await page.getByRole("option", { name: theme, exact: true }).click();
+            await expect(themePicker).toHaveAccessibleName(`Change theme: ${theme}`);
+            await page.reload();
+            await themePicker.press("Enter");
+            const menu = page.getByRole("listbox");
+            const selected = menu.getByRole("option", { name: theme });
+            await expect(selected).toBeFocused();
+            await expect(selected).toHaveAttribute("data-state", "checked");
+            const label = await selected.locator("[id]").first().boundingBox();
+            const check = await selected.locator(".docs-theme-check").boundingBox();
+            assert.ok(check.x > label.x + label.width);
+            await menu.screenshot({path: `${website}test-results/theme-picker-${theme.toLowerCase()}.png`});
+            await page.keyboard.press("Escape");
+            await expect(themePicker).toBeFocused();
+          }
           await page.locator(".doc-search-trigger:visible").click();
           const search = page
             .getByRole("dialog")

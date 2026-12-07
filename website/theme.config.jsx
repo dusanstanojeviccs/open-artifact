@@ -2,6 +2,7 @@ import { useRouter } from "next/router";
 import { Pre, Table } from "nextra/components";
 import Brand from "./components/Brand";
 import DocsSearch from "./components/DocsSearch";
+import DocsThemePicker from "./components/DocsThemePicker";
 import { REPO } from "./lib/site";
 export default {
   logo: <Brand />,
@@ -21,6 +22,7 @@ export default {
   primaryHue: 354,
   primarySaturation: 90,
   nextThemes: { defaultTheme: "light", storageKey: "open-artifact-docs-theme" },
+  themeSwitch: { component: DocsThemePicker },
   search: { component: DocsSearch, placeholder: "Search the docs…" },
   sidebar: { defaultMenuCollapseLevel: 1 },
   toc: { title: "On this page", backToTop: false },
