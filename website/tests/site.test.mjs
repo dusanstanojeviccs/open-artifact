@@ -145,7 +145,14 @@ test(
       );
 
       await t.test("showcase displays one photographed app per template", async () => {
+        await visit("/");
+        const footer = page.getByRole("contentinfo");
+        const footerLinks = () => footer.getByRole("link").evaluateAll(links =>
+          links.map(link => [link.getAttribute("aria-label") || link.textContent, link.getAttribute("href")])
+        );
+        const homeLinks = await footerLinks();
         await visit("/showcase/");
+        assert.deepEqual(await footerLinks(), homeLinks);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText("Showcase");
         await expect(page.locator("main")).toHaveCSS("border-inline-start-width", "1px");
         assert.equal(new Set(templateShowcase.map(s => s.template)).size, templateShowcase.length);
@@ -169,11 +176,17 @@ test(
           const label = await page.locator(".code-tab-label").first().boundingBox();
           const heading = await page.locator("#sample-title").boundingBox();
           const shot = await page.locator("picture img").boundingBox();
+          const footerBox = await footer.boundingBox();
+          assert.equal(footerBox.x, frame.x);
+          assert.equal(footerBox.width, frame.width);
           assert.equal(strip.x, frame.x + 1);
           assert.equal(strip.width, frame.width - 2);
           assert.equal(label.x, heading.x);
           assert.equal(shot.width, Math.min(680, heading.width));
         }
+        await footer.getByRole("link", { name: "Back to top" }).click();
+        await expect(page).toHaveURL(origin + "/showcase/#main");
+        await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
         await page.setViewportSize(viewport);
       });
 

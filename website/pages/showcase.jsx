@@ -1,6 +1,7 @@
 import Head from "next/head";
 import { useState } from "react";
 import TabSelector from "../components/TabSelector";
+import SiteFooter from "../components/SiteFooter";
 import SiteHeader from "../components/SiteHeader";
 import { templateShowcase } from "../examples/template-showcase.mjs";
 
@@ -64,6 +65,7 @@ export default function Showcase({ examples }) {
           </picture>
         </section>
       </main>
+      <SiteFooter />
     </div>
   );
 }
