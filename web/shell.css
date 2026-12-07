@@ -163,9 +163,7 @@ select:focus-visible {
   gap: 0;
   background: transparent;
   box-shadow: none;
-  transition:
-    border-color 140ms,
-    background-color 140ms;
+  transition: border-color 140ms;
 }
 .artifact-card:hover {
   border-color: var(--muted-foreground);
@@ -229,16 +227,19 @@ select:focus-visible {
   color: var(--muted-foreground);
   line-height: 1.5;
 }
-.pin-artifact {
+.artifact-options {
   position: absolute;
   right: 18px;
   top: calc(50% - 20px);
   height: 40px;
   width: 40px;
-  color: var(--muted-foreground);
-}
-.pin-artifact[aria-pressed="true"] {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   color: var(--foreground);
+}
+.artifact-options[data-state="open"] {
+  background: var(--accent);
 }
 .library-error {
   margin-bottom: 24px;
@@ -1172,7 +1173,7 @@ footer {
     border-radius: 20px;
   }
   .artifact-open {
-    padding: 10px 34px 10px 10px;
+    padding: 10px 54px 10px 10px;
     gap: 14px;
     min-height: 100px;
   }
@@ -1190,13 +1191,12 @@ footer {
   .artifact-meta time {
     font-size: 12px;
   }
-  .pin-artifact {
-    width: 32px;
-    right: 2px;
+  .artifact-options {
+    right: 8px;
   }
-  .pin-artifact svg {
-    width: 14px;
-    height: 14px;
+  .artifact-options svg {
+    width: 18px;
+    height: 18px;
   }
   .loading-row {
     gap: 14px;

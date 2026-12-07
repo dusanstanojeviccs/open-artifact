@@ -288,6 +288,11 @@ impl Store {
                 [],
             )?;
         }
+        if columns.iter().any(|c| c == "folder") {
+            store
+                .catalog()?
+                .execute("ALTER TABLE artifacts DROP COLUMN folder", [])?;
+        }
         // Recover files left between a successful asset write and a failed/crashed
         // database commit. The artifact write lock excludes concurrent uploads.
         let ids = store
@@ -353,6 +358,32 @@ impl Store {
         }
         Ok(json!({"artifact_id":id,"pinned":pinned}))
     }
+    pub fn delete(&self, id: &str) -> Result<Value> {
+        let canonical = uuid(id)?;
+        let id = canonical.as_str();
+        let dir = self.dir(id)?;
+        let mut catalog = self.catalog()?;
+        let tx = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for sql in [
+            "DELETE FROM sessions WHERE share_id IN (SELECT id FROM shares WHERE artifact_id=?1)",
+            "DELETE FROM public_sessions WHERE link_id IN (SELECT id FROM public_links WHERE artifact_id=?1)",
+            "DELETE FROM shares WHERE artifact_id=?1",
+            "DELETE FROM public_links WHERE artifact_id=?1",
+            "DELETE FROM artifact_references WHERE artifact_id=?1",
+            "DELETE FROM artifact_checks WHERE artifact_id=?1",
+        ] {
+            tx.execute(sql, [id])?;
+        }
+        if tx.execute("DELETE FROM artifacts WHERE id=?1", [id])? == 0 {
+            return Err(Error::missing());
+        }
+        tx.commit()?;
+        self.changes.publish(id);
+        if let Err(error) = fs::remove_dir_all(dir) {
+            tracing::warn!(artifact_id = id, %error, "could not clean up deleted artifact files");
+        }
+        Ok(json!({"deleted":true}))
+    }
     pub fn bind_owner_credentials(&self, fingerprint: &str) -> Result<()> {
         let mut c = self.catalog()?;
         let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -382,7 +413,13 @@ impl Store {
     }
     pub fn artifact(&self, id: &str) -> Result<Connection> {
         let path = self.dir(id)?.join("artifact.sqlite");
-        if !path.is_file() {
+        if !path.is_file()
+            || !self.catalog()?.query_row(
+                "SELECT EXISTS(SELECT 1 FROM artifacts WHERE id=?1)",
+                [uuid(id)?],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
             return Err(Error::missing());
         }
         let c = connect(path)?;
@@ -470,7 +507,14 @@ impl Store {
         )
     }
     pub fn create(&self, spec: Spec, state: Value, bundle: &str) -> Result<Value> {
-        self.create_snapshot(&Uuid::new_v4().to_string(), &spec, &state, bundle, 1, 0)
+        self.create_snapshot(
+            &Uuid::new_v4().to_string(),
+            &spec,
+            &state,
+            bundle,
+            (1, 0),
+            None,
+        )
     }
     fn create_snapshot(
         &self,
@@ -478,15 +522,25 @@ impl Store {
         spec: &Spec,
         state: &Value,
         bundle: &str,
-        version: i64,
-        revision: i64,
+        counters: (i64, i64),
+        asset_source: Option<PathBuf>,
     ) -> Result<Value> {
+        let (version, revision) = counters;
         if !state.is_object() || state.to_string().len() > 1_000_000 {
             return Err(Error::bad("initial_state must be an object <=1 MB"));
         }
         let dir = self.dir(id)?;
         fs::create_dir_all(dir.join("assets"))?;
         let result = (|| {
+            if let Some(source) = asset_source {
+                for asset in &spec.assets {
+                    let from = source.join(&asset.id);
+                    let to = dir.join("assets").join(&asset.id);
+                    if fs::hard_link(&from, &to).is_err() {
+                        fs::copy(from, to)?;
+                    }
+                }
+            }
             let mut c = connect(dir.join("artifact.sqlite"))?;
             c.execute_batch("
                 CREATE TABLE versions(version INTEGER PRIMARY KEY, spec TEXT NOT NULL, bundle TEXT NOT NULL, created_at INTEGER NOT NULL);
@@ -525,6 +579,22 @@ impl Store {
         Ok((v, serde_json::from_str(&s)?, b))
     }
     pub fn test_copy(&self, id: &str) -> Result<(Store, String, i64, i64)> {
+        let (version, spec, bundle, state, revision) = self.copy_snapshot(id)?;
+        let dir = tempfile::tempdir()?;
+        let mut copy = Store::new(dir.path().into())?
+            .with_limits(self.max_artifact_bytes, self.max_asset_bytes);
+        copy._temporary = Some(std::sync::Arc::new(dir));
+        copy.create_snapshot(
+            id,
+            &spec,
+            &state,
+            &bundle,
+            (version, revision),
+            Some(self.dir(id)?.join("assets")),
+        )?;
+        Ok((copy, id.into(), version, revision))
+    }
+    fn copy_snapshot(&self, id: &str) -> Result<(i64, Spec, String, Value, i64)> {
         // Read state and its matching code version in one SQLite snapshot.
         let mut connection = self.artifact(id)?;
         let tx = connection.transaction()?;
@@ -538,29 +608,29 @@ impl Store {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         tx.commit()?;
-        let spec: Spec = serde_json::from_str(&spec)?;
-        let dir = tempfile::tempdir()?;
-        let mut copy = Store::new(dir.path().into())?
-            .with_limits(self.max_artifact_bytes, self.max_asset_bytes);
-        copy._temporary = Some(std::sync::Arc::new(dir));
-        copy.create_snapshot(
-            id,
-            &spec,
-            &serde_json::from_str(&state)?,
-            &bundle,
+        Ok((
             version,
+            serde_json::from_str(&spec)?,
+            bundle,
+            serde_json::from_str(&state)?,
             revision,
-        )?;
-        let source = self.dir(id)?.join("assets");
-        let target = copy.dir(id)?.join("assets");
-        for asset in spec.assets {
-            let from = source.join(&asset.id);
-            let to = target.join(asset.id);
-            if fs::hard_link(&from, &to).is_err() {
-                fs::copy(from, to)?;
-            }
+        ))
+    }
+    pub fn duplicate(&self, id: &str) -> Result<Value> {
+        let (_, mut spec, bundle, state, _) = self.copy_snapshot(id)?;
+        let suffix = " (copy)";
+        while spec.title.len() + suffix.len() > 160 {
+            spec.title.pop();
         }
-        Ok((copy, id.into(), version, revision))
+        spec.title.push_str(suffix);
+        self.create_snapshot(
+            &Uuid::new_v4().to_string(),
+            &spec,
+            &state,
+            &bundle,
+            (1, 0),
+            Some(self.dir(id)?.join("assets")),
+        )
     }
     pub fn snapshot_for_edit(&self, id: &str, expected: i64) -> Result<(Spec, String)> {
         let (version, spec, bundle) = self.snapshot(id, None)?;
@@ -1137,6 +1207,43 @@ mod tests {
         serde_json::from_value(json!({"title":"Test","source":"export default ()=>null", "css":"", "actions":{},"assets":[]})).unwrap()
     }
     #[test]
+    fn library_copy_keeps_state_and_assets_after_shared_original_is_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().into()).unwrap();
+        let original = store.create(spec(), json!({"count":7}), "bundle").unwrap();
+        let id = original["artifact_id"].as_str().unwrap();
+        let uploaded = store
+            .upload(Upload {
+                artifact_id: id.into(),
+                expected_version: 1,
+                name: "photo.png".into(),
+                mime: "image/png".into(),
+                data_base64: "AQID".into(),
+            })
+            .unwrap();
+        let asset = uploaded["asset"]["id"].as_str().unwrap();
+        let invite = store.create_share(id, "Guest", true).unwrap();
+        let share = invite["share_id"].as_str().unwrap();
+        let (_, session) = store
+            .redeem(share, invite["code"].as_str().unwrap())
+            .unwrap();
+        let public = store.set_general_access(id, "public", false).unwrap();
+        let link = public["url"].as_str().unwrap().trim_start_matches("/p/");
+        let (_, public_session) = store.open_public(link, "Reader").unwrap();
+        let copy = store.duplicate(id).unwrap();
+        let other = copy["artifact_id"].as_str().unwrap();
+        assert_eq!(store.general_access(other).unwrap()["mode"], "private");
+        store.delete(id).unwrap();
+        assert!(store.artifact(id).is_err());
+        assert!(store.share_session(&session, id, share).is_err());
+        assert!(store.share_session(&public_session, id, link).is_err());
+        assert_eq!(store.asset(other, asset).unwrap().1, [1, 2, 3]);
+        assert_eq!(
+            store.get(other, None, true).unwrap()["state"],
+            json!({"count":7})
+        );
+    }
+    #[test]
     fn unavailable_artifact_does_not_hide_healthy_entries() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path().into()).unwrap();
@@ -1223,6 +1330,13 @@ mod tests {
             .join("assets")
             .join(Uuid::new_v4().to_string());
         fs::write(&orphan, b"interrupted upload").unwrap();
+        s.catalog()
+            .unwrap()
+            .execute(
+                "ALTER TABLE artifacts ADD COLUMN folder TEXT NOT NULL DEFAULT 'Projects'",
+                [],
+            )
+            .unwrap();
         let s = Store::new(dir.path().into()).unwrap();
         assert!(!orphan.exists());
         assert_eq!(s.asset(&first, aid).unwrap().1, vec![1, 2, 3]);

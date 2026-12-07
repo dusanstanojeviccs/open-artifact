@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, Pin, X, LogOut, PanelsTopLeft } from "lucide-react";
+import { toast } from "sonner";
+import { Toaster } from "@/components/ui/sonner";
+import { Search, X, LogOut, PanelsTopLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +11,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { api, tool } from "./api";
 import { ThemeToggle } from "./theme";
+import LibraryMenu from "./library-menu";
+import ShareDialog from "./share-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import ArtifactPreview from "./artifact-preview";
 
 function edited(timestamp, clock) {
@@ -30,13 +41,23 @@ export default function Library({ user, Brand }) {
   const [onlyPinned, setOnlyPinned] = useState(false),
     [clock, setClock] = useState(Date.now);
   const [copied, setCopied] = useState(false);
-  const pinFocus = useRef(null);
+  const [dialog, setDialog] = useState(null);
+  const [value, setValue] = useState("");
+  const [notice, setNotice] = useState("");
+  const [dialogError, setDialogError] = useState("");
+  const focusAfterUpdate = useRef(null);
+  function focusOptions(id) {
+    (
+      document.getElementById(`options-${id}`) ||
+      document.getElementById("artifact-search")
+    )?.focus();
+  }
   useEffect(() => {
-    if (pinFocus.current) {
-      document.querySelector(`[data-pin-id="${pinFocus.current}"]`)?.focus();
-      pinFocus.current = null;
+    if (focusAfterUpdate.current && !pending) {
+      focusOptions(focusAfterUpdate.current);
+      focusAfterUpdate.current = null;
     }
-  }, [data]);
+  }, [data, pending]);
   const load = () => {
     setError("");
     return api("/api/artifacts")
@@ -55,27 +76,55 @@ export default function Library({ user, Brand }) {
     else url.searchParams.delete("q");
     history.replaceState(null, "", url);
   }
-  async function pin(artifact) {
-    const opener = document.activeElement;
-    setError("");
+  async function perform(action, artifact) {
     setPending(artifact.id);
+    setError("");
+    setDialogError("");
+    setNotice("");
     try {
-      await tool("pin_artifact", {
-        artifact_id: artifact.id,
-        pinned: !artifact.pinned,
-      });
-      const next = await api("/api/artifacts");
-      if (
-        opener?.dataset.pinId === artifact.id &&
-        (document.activeElement === opener ||
-          document.activeElement === document.body)
-      )
-        pinFocus.current = artifact.id;
-      setData(next);
+      if (action === "copy") {
+        const link = `${location.origin}/a/${artifact.id}`;
+        try {
+          await navigator.clipboard.writeText(link);
+          setNotice("Owner link copied");
+        } catch {
+          setNotice(`Select and copy the owner link: ${link}`);
+        }
+        focusAfterUpdate.current = artifact.id;
+        return;
+      }
+      if (action === "pin") {
+        await tool("pin_artifact", {
+          artifact_id: artifact.id,
+          pinned: !artifact.pinned,
+        });
+      } else if (action === "rename") {
+        await tool("update_artifact", {
+          artifact_id: artifact.id,
+          expected_version: artifact.version,
+          title: value.trim(),
+        });
+      } else {
+        await api(`/api/artifacts/${artifact.id}/library`, { action });
+        if (action === "delete")
+          toast.success("Successfully deleted the artifact");
+      }
+      setDialog(null);
+      focusAfterUpdate.current = artifact.id;
+      await load();
     } catch (e) {
-      setError(e.message);
+      (dialog ? setDialogError : setError)(e.message);
     } finally {
       setPending(null);
+    }
+  }
+  function selectAction(action, artifact) {
+    if (["rename", "delete", "share"].includes(action)) {
+      if (action === "rename") setValue(artifact.title);
+      setDialogError("");
+      setDialog({ action, artifact });
+    } else {
+      perform(action, artifact);
     }
   }
   const items = (data?.artifacts || []).filter(
@@ -87,10 +136,15 @@ export default function Library({ user, Brand }) {
   );
   const groups = [
     { title: "Pinned", id: "pinned", items: items.filter((a) => a.pinned) },
-    { title: "Recents", id: "recents", items: items.filter((a) => !a.pinned) },
+    {
+      title: "Recents",
+      id: "recents",
+      items: items.filter((a) => !a.pinned),
+    },
   ];
   return (
     <>
+      <Toaster position="top-center" />
       <header className="topbar">
         <div className="topbar-inner">
           <Brand />
@@ -154,6 +208,7 @@ export default function Library({ user, Brand }) {
             </Label>
           </div>
         </div>
+        {notice && <p role="status">{notice}</p>}
         {data?.unavailable?.length > 0 && (
           <Alert>
             <AlertDescription>
@@ -274,24 +329,11 @@ export default function Library({ user, Brand }) {
                             </time>
                           </div>
                         </a>
-                        <Button
-                          className="pin-artifact"
-                          data-pin-id={artifact.id}
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`${artifact.pinned ? "Unpin" : "Pin"} ${artifact.title}`}
-                          aria-pressed={artifact.pinned}
-                          title={
-                            artifact.pinned ? "Unpin artifact" : "Pin artifact"
-                          }
-                          disabled={pending !== null}
-                          onClick={() => pin(artifact)}
-                        >
-                          <Pin
-                            aria-hidden="true"
-                            fill={artifact.pinned ? "currentColor" : "none"}
-                          />
-                        </Button>
+                        <LibraryMenu
+                          artifact={artifact}
+                          busy={pending !== null}
+                          onAction={selectAction}
+                        />
                       </Card>
                     );
                   })}
@@ -300,6 +342,89 @@ export default function Library({ user, Brand }) {
             ))
         )}
       </main>
+      {dialog?.action === "share" ? (
+        <ShareDialog
+          id={dialog.artifact.id}
+          data={{
+            spec: { title: dialog.artifact.title },
+            version: dialog.artifact.version,
+            actor: user,
+          }}
+          portal={document.body}
+          onClose={() => {
+            setDialog(null);
+            focusOptions(dialog.artifact.id);
+          }}
+        />
+      ) : (
+        dialog && (
+          <Dialog
+            open
+            onOpenChange={(open) => {
+              if (!open && !pending) setDialog(null);
+            }}
+          >
+            <DialogContent
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                focusOptions(dialog.artifact.id);
+              }}
+            >
+              <DialogTitle>
+                {dialog.action === "delete"
+                  ? "Delete artifact?"
+                  : "Rename artifact"}
+              </DialogTitle>
+              <DialogDescription>
+                {dialog.action === "delete"
+                  ? `“${dialog.artifact.title}” and its saved data will be permanently deleted. Its shared links will stop working.`
+                  : "Choose a name for this artifact."}
+              </DialogDescription>
+              <form
+                className="grid gap-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!pending) perform(dialog.action, dialog.artifact);
+                }}
+              >
+                {dialog.action === "rename" && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="library-edit">Artifact name</Label>
+                    <Input
+                      id="library-edit"
+                      value={value}
+                      onChange={(e) => setValue(e.target.value)}
+                      maxLength={160}
+                    />
+                  </div>
+                )}
+                {dialogError && <p role="alert">{dialogError}</p>}
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!!pending}
+                    onClick={() => setDialog(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={
+                      !!pending || (dialog.action === "rename" && !value.trim())
+                    }
+                    variant={
+                      dialog.action === "delete" ? "destructive" : "default"
+                    }
+                  >
+                    {dialog.action === "delete" ? "Delete" : "Save"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        )
+      )}
     </>
   );
 }

@@ -323,26 +323,23 @@ test(
           .fill("weekLY");
         await expect(page.locator(".artifact-card")).toHaveCount(1);
         await page
-          .getByRole("button", { name: "Pin Weekly review", exact: true })
-          .click();
-        await expect(
-          page.getByRole("button", {
-            name: "Unpin Weekly review",
+          .getByRole("button", {
+            name: "Options for Weekly review",
             exact: true,
-          }),
-        ).toBeVisible();
+          })
+          .click();
+        await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+        const pinnedReview = page
+          .getByRole("region", { name: "Pinned", exact: true })
+          .getByRole("link", { name: "Weekly review" });
+        await expect(pinnedReview).toBeVisible();
         await stop();
         await boot();
         await page.reload();
         await expect(
           page.getByLabel("Search artifacts", { exact: true }),
         ).toHaveValue("weekLY");
-        await expect(
-          page.getByRole("button", {
-            name: "Unpin Weekly review",
-            exact: true,
-          }),
-        ).toBeVisible();
+        await expect(pinnedReview).toBeVisible();
         await page.getByLabel("Search artifacts", { exact: true }).fill("");
         await page.getByLabel("Pinned only").check();
         await expect(page.locator(".artifact-card")).toHaveCount(1);
@@ -364,6 +361,85 @@ test(
       },
     );
     await t.test(
+      "artifact menu manages an independent library copy",
+      async () => {
+        const choose = async (title, action) => {
+          await page
+            .getByRole("button", { name: "Options for " + title, exact: true })
+            .click();
+          await page
+            .getByRole("menuitem", { name: action, exact: true })
+            .click();
+        };
+        const options = page.getByRole("button", {
+          name: "Options for Tasks",
+          exact: true,
+        });
+        for (const [device, viewport] of [
+          ["mobile", { width: 375, height: 812 }],
+          ["desktop", { width: 1440, height: 1000 }],
+        ]) {
+          await page.setViewportSize(viewport);
+          await options.click();
+          const menu = page.getByRole("menu");
+          await expect(menu.getByRole("menuitem")).toHaveText([
+            "Pin",
+            "Rename",
+            "Duplicate",
+            "Copy link",
+            "Share",
+            "Delete",
+          ]);
+          await page.screenshot({
+            path: `evals/results/library-menu-${device}.png`,
+            animations: "disabled",
+          });
+          await page.keyboard.press("Escape");
+          await expect(options).toBeFocused();
+        }
+        await context.grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin,
+        });
+        await choose("Tasks", "Copy link");
+        await expect(page.getByText("Owner link copied")).toBeVisible();
+        assert.equal(
+          await page.evaluate(() => navigator.clipboard.readText()),
+          origin + "/a/" + app.artifact_id,
+        );
+        await choose("Tasks", "Duplicate");
+        await choose("Tasks (copy)", "Rename");
+        await page
+          .getByLabel("Artifact name", { exact: true })
+          .fill("My tasks");
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await choose("My tasks", "Share");
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await choose("My tasks", "Delete");
+        await page.getByRole("button", { name: "Cancel" }).click();
+        const deletedToast = page
+          .locator("[data-sonner-toast]")
+          .filter({ hasText: "Successfully deleted the artifact" });
+        await expect(deletedToast).toHaveCount(0);
+        await choose("My tasks", "Delete");
+        await page.getByRole("button", { name: "Delete", exact: true }).click();
+        await expect(deletedToast).toHaveText(
+          "Successfully deleted the artifact",
+        );
+        await expect(deletedToast).toBeInViewport();
+        await page.screenshot({
+          path: "evals/results/library-delete-toast.png",
+          animations: "disabled",
+        });
+        await expect(
+          page.getByRole("link", { name: "My tasks", exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole("link", { name: "Tasks", exact: true }),
+        ).toBeVisible();
+      },
+    );
+    await t.test(
       "library uses shadcn, real previews and keyboard pinning in both themes",
       async () => {
         await expect(
@@ -379,19 +455,15 @@ test(
           "data-slot",
           "input",
         );
-        const pin = page.getByRole("button", {
-          name: "Pin Tasks",
-          exact: true,
-        });
-        await pin.focus();
-        await page.keyboard.press("Enter");
-        await expect(
-          page.getByRole("button", { name: "Unpin Tasks", exact: true }),
-        ).toBeFocused();
-        await page.keyboard.press("Enter");
-        await expect(
-          page.getByRole("button", { name: "Pin Tasks", exact: true }),
-        ).toBeFocused();
+        const options = page.getByRole("button", { name: "Options for Tasks" });
+        await options.focus();
+        for (const label of ["Pin", "Unpin"]) {
+          await page.keyboard.press("Enter");
+          const item = page.getByRole("menuitem", { name: label, exact: true });
+          await expect(item).toBeFocused();
+          await page.keyboard.press("Enter");
+          await expect(options).toBeFocused();
+        }
         for (const theme of ["dark", "light"]) {
           if (theme === "light")
             await page

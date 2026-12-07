@@ -16,6 +16,16 @@ const result = await build({
   jsx: "automatic",
   metafile: true,
   alias: { "@": resolve("ui") },
+  plugins: [{
+    name: "sonner-external-styles",
+    setup(builder) {
+      // The host CSP requires the Sonner stylesheet to ship in shell.css.
+      builder.onLoad({ filter: /[/\\]sonner[/\\]dist[/\\]index\.mjs$/ }, async ({ path }) => ({
+        contents: (await readFile(path, "utf8")).replace(/^__insertCSS\(/m, "/* @__PURE__ */ __insertCSS("),
+        loader: "js",
+      }));
+    },
+  }],
   define: { "process.env.NODE_ENV": '"production"' },
 });
 // Compile the host's actual shadcn components from the same local packages used
@@ -29,16 +39,17 @@ const sources = await Promise.all(
     })),
 );
 const scanner = new Scanner({ sources: [] });
-const [base, theme, animations, shell] = await Promise.all([
+const [base, theme, animations, toastStyles, shell] = await Promise.all([
   readFile(require.resolve("tailwindcss/index.css"), "utf8"),
   readFile("ui/theme.css", "utf8"),
   readFile("node_modules/tw-animate-css/dist/tw-animate.css", "utf8"),
+  readFile(require.resolve("sonner/dist/styles.css"), "utf8"),
   readFile("web/shell.css", "utf8"),
 ]);
 const tailwind = await compile(`${base}\n${theme}\n${animations}`);
 await writeFile(
   "dist/shell.css",
-  tailwind.build(scanner.scanFiles(sources)) + "\n" + shell,
+  tailwind.build(scanner.scanFiles(sources)) + "\n" + toastStyles + "\n" + shell,
 );
 await Promise.all(
   ["index.html", "frame.html", "frame.js", "openartifact.svg", "icon.svg"].map((name) =>

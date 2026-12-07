@@ -131,6 +131,7 @@ async fn run() -> Result<()> {
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
         .route("/api/artifacts", get(list))
+        .route("/api/artifacts/{id}/library", post(library_action))
         .route("/api/tools/{name}", post(tool))
         .route(
             "/api/shares/{id}/redeem",
@@ -375,6 +376,27 @@ async fn me(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
 async fn list(State(app): State<App>, headers: HeaderMap) -> Result<Json<Value>> {
     auth::owner(&app, &headers).await?;
     Ok(Json(app.blocking(|s| s.list()).await?))
+}
+#[derive(serde::Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum LibraryAction {
+    Duplicate,
+    Delete,
+}
+async fn library_action(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(action): Json<LibraryAction>,
+) -> Result<Json<Value>> {
+    auth::owner(&app, &headers).await?;
+    Ok(Json(
+        app.blocking(move |s| match action {
+            LibraryAction::Duplicate => s.duplicate(&id),
+            LibraryAction::Delete => s.delete(&id),
+        })
+        .await?,
+    ))
 }
 async fn tool(
     State(app): State<App>,
