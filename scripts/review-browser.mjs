@@ -33,23 +33,21 @@ async function runCase(browser, flow) {
       const req = route.request(),
         target = new URL(req.url()),
         path = target.pathname;
-      const liveUrl = new URL(api + "/live", url);
-      liveUrl.protocol = url.protocol === "https:" ? "wss:" : "ws:";
       const allowed =
-        (req.method() === "GET" && target.href === liveUrl.href) ||
-        (target.origin === url.origin &&
-          ((req.method() === "GET" &&
-            ([
-              url.pathname,
-              "/frame",
-              "/static/shell.js",
-              "/static/shell.css",
-              "/static/icon.svg",
-              api,
-              api + "/bundle",
-            ].includes(path) ||
-              path.startsWith(api + "/assets/"))) ||
-            (req.method() === "POST" && path === api + "/actions")));
+        target.origin === url.origin &&
+        ((req.method() === "GET" &&
+          ([
+            url.pathname,
+            "/frame",
+            "/static/shell.js",
+            "/static/shell.css",
+            "/static/icon.svg",
+            api,
+            api + "/bundle",
+            api + "/live", // Firefox intercepts the WebSocket upgrade as an HTTP GET.
+          ].includes(path) ||
+            path.startsWith(api + "/assets/"))) ||
+          (req.method() === "POST" && path === api + "/actions"));
       return allowed ? route.continue() : route.abort();
     });
     const page = await context.newPage();
