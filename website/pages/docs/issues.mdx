@@ -11,10 +11,10 @@ Start with the checks below. If the problem continues, open an issue with the st
 | Symptom | First thing to check |
 | --- | --- |
 | Login or actions fail with an origin error | `PUBLIC_URL` must exactly match the browser’s origin |
-| Your AI cannot find tools | Transport, `/mcp` URL, and bearer header; try the stdio adapter |
+| Your AI cannot find tools | Open `/healthz` on your server and look for `{"status":"ok"}`. Use that same origin plus `/mcp` in the client, choose Streamable HTTP, and complete browser sign-in. Cloud clients need a public HTTPS origin. [Client setup](/docs/connect/) |
 | A component import fails | Use the shipped package list or artifact-local source files |
 | An edit returns 409 | Fetch the current version/state and reconcile the change |
-| Data disappeared after restart | Confirm the same persistent `/data` volume is mounted |
+| Library is empty after restart | In Docker or Railway, check that the original volume is mounted at `/data`. For a native install, check the configured [data directory](/docs/configuration/#storage-and-size-limits). |
 | A share no longer works | Check whether it was revoked or the wrong code was entered |
 
 

@@ -62,7 +62,7 @@ An assistant can ask the server which templates are installed, inspect one, and 
 
 Open the returned URL to edit the list in a browser. An assistant can read the same tasks with `get_artifact` and add, rename, complete, reopen, or remove them with `run_artifact_action`. A presentation takes an array of slides and supports versioned deck edits with `update_artifact`. Each artifact owns its saved state and records the template version used to create it.
 
-## An artifact is a small React app
+## Inside a React app
 
 The App source is JSX or TSX with a default React export. Each new artifact gets editable copies of 56 shadcn components and two helpers. The server bundles React, React DOM, Tailwind, Lucide, and supporting packages locally. There are no runtime npm installs or CDN imports.
 
@@ -138,15 +138,15 @@ When a state shape changes, the agent needs an explicit migration action. The vi
   <figcaption><a href="/diagrams/storage.drawio" download>Download storage diagram (.drawio)</a></figcaption>
 </figure>
 
-The catalog stores the artifact index, shares, and hashed sessions. Each artifact has separate state and asset storage. The server is the only storage authority.
+The catalog stores the artifact index, shares, invitation open counts, element comments, and hashed sessions. Each artifact has separate state and asset storage. The server is the only storage authority.
 
 Frontends run inside an opaque-origin sandboxed iframe. They cannot read the host’s cookies, browser storage, or other artifacts. A restricted message bridge handles only that artifact’s actions, assets, and query navigation. Browser policy blocks external requests and nested frames.
 
 Library thumbnails use the same sandbox with a separate read-only bridge. They render the artifact's UI and saved state, but cannot run actions or change the host's URL. Only that artifact's images can load, within preview size limits. Previews unload when scrolled away.
 
-An approved MCP client or optional owner API token can create and modify any artifact. Share codes are bearer credentials with owner-assigned names, not verified identities. Read-only shares cannot run actions; editable shares can run any registered action unless the action checks a finer rule. All viewers can read the complete state.
+An approved MCP client or optional owner API token can create and modify any artifact. Named invitations identify the link someone used. Anyone who receives a forwarded invitation inherits its permissions.
 
-This is a single-owner server. Named guests need an access code; public links grant access without one when the owner enables them. All visitors can read the artifact’s saved data, and those with **Can interact** permission can run its registered actions. They cannot change code or manage sharing.
+The owner can also enable a public link. Each viewer can read the artifact’s complete saved data. **Can interact** lets guests run registered actions, subject to any checks in the action. The owner controls code updates and sharing.
 
 QuickJS and SQLite run in the Rust process; this is not a separate OS container per artifact. Frontend JavaScript has no CPU quota. Keep dependencies patched, and do not treat it as hostile public multi-tenant code hosting.
 

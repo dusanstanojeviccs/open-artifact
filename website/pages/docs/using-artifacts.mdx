@@ -6,14 +6,6 @@ description: Create and edit artifacts, manage private invitations and public li
 
 Once you have [connected your AI](/docs/connect/), you can create an artifact from a conversation. Your AI builds it; you use it in a browser.
 
-## Find an artifact
-
-The library shows a preview of each app and presentation. Pinned work comes first, followed by recent work. Search by name or type, or select **Pinned only**. Pins are saved on the server and survive restarts.
-
-Each row shows when the artifact's code or saved data last changed. Pinning does not change that time. Previews are read-only; open an artifact to use it.
-
-[Presentations](/docs/presentations/) have built-in slide navigation, keyboard controls, and notes. Your AI only needs to create or edit the slides.
-
 ## Create an artifact
 
 1. Tell your AI to use Open Artifact.
@@ -32,7 +24,15 @@ Use the controls inside the artifact. The app decides when to save: a task may s
 
 Reload the page to check that the change stayed. If an app does not save something you expected, ask your AI to add that behavior.
 
-An artifact can have several views. Tabs and pages use query parameters, so you can bookmark a view and use your browser’s Back and Forward buttons.
+An artifact can have several views. When the app stores the selected view in the URL, you can bookmark that view and return to it with your browser’s Back and Forward buttons.
+
+## Find an artifact
+
+The library shows a preview of each app and presentation. Pinned work comes first, followed by recent work. Search by title or enter `app` or `presentation`, or select **Pinned only**. Pins are saved on the server and survive restarts.
+
+Each row shows when the artifact's code or saved data last changed. Pinning does not change that time. Previews are read-only; open an artifact to use it.
+
+[Presentations](/docs/presentations/) have built-in slide navigation, keyboard controls, and notes. Your AI only needs to create or edit the slides.
 
 ## Change an artifact
 
@@ -46,11 +46,13 @@ Open the artifact's title menu and choose **Version history** to inspect earlier
 
 ## Share an artifact
 
-1. Open the artifact and select **Share**.
+1. Open the artifact as its owner. In the toolbar, select **Share → Share Link**.
 2. Select **Specific person**, enter their **Name**, choose **Can view** or **Can interact**, and select **Create a private link**. You can enter several names separated by commas.
 3. Copy each invitation and send it yourself. Open Artifact does not send email.
 
-Each person gets one private invitation URL with the access code included. Anyone who opens it uses that person’s identity and permissions. You can copy the same invitation again from **People with access**. Replacing the code or removing access disables the old invitation. You can also ask your AI to create a named share.
+<img src="/screenshots/private-invitation.png" alt="Private link dialog with Alex in the Name field and Can view selected under Permission" width="440" height="394" loading="lazy" />
+
+Each person gets one private invitation URL with the access code included. Anyone who opens it uses that person’s identity and permissions. You can copy the same invitation again from **People with access**. Replacing the code or removing access disables the old invitation. When asking your AI to create an invitation, specify the permission. For a read-only review, ask it to set `can_edit` to `false`. The `create_share` tool grants interaction by default.
 
 **People with access share the same data.** **Can view** lets them read it. **Can interact** also lets them run the app’s actions; it does not let them change code, manage sharing, or export source.
 
@@ -64,11 +66,25 @@ Visitors initially appear as **Guest**. They can open their avatar menu and ente
 
 Uncheck **Make the artifact public** to disable the public link and sign out its visitors. Named recipients keep their access. Manage their invitations under **People with access**. Enabling public access again creates a new link; the old one stays disabled.
 
-In **More artifact options**, **Copy owner-only link** copies the owner URL. It does not grant anyone access.
+To check whether someone opened an invitation, select **Share → View Activity** in the toolbar. Each named invitation shows its open count and last open. A forwarded invitation counts under its original name. Public visitors share one count.
+
+In the **Share Link** dialog, under **More artifact options**, **Copy owner-only link** copies the owner URL. It does not grant anyone access.
+
+## Comment on part of an artifact
+
+To leave feedback on a button, heading, or other element, open the current version as the owner or with **Can interact** permission.
+
+1. Select the speech bubble labeled **Add a comment** in the toolbar.
+2. Select the element you want to discuss. With a keyboard, use the left and right arrows to choose an element and press Enter.
+3. Write your feedback and select the up arrow labeled **Post comment**. Everyone with access to that version can read it.
+
+Open **Show all comments** and select a comment to see its location. Comments stay with the code version you reviewed. After an update, use **Version history** in the title menu to revisit that feedback.
+
+<img src="/screenshots/element-comments.png" alt="All comments on version 1 of a handbook, with a reviewer’s note pinned to the Make a request heading" width="390" height="844" loading="lazy" />
 
 ## Export an artifact
 
-Open **Share → More artifact options → Export** and choose **Artifact source** or **Saved data**, then **Download JSON**.
+Open **Share → Share Link → More artifact options → Export** and choose **Artifact source** or **Saved data**, then **Download JSON**.
 
 The source file includes the selected code version, components, slides, assets, and current saved data. The data-only file contains the current state and its revision. Neither includes login credentials or share codes. This is a source/data export, not a standalone runnable app or a full server backup. Only the owner can export.
 

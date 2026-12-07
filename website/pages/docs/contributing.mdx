@@ -59,6 +59,17 @@ This opt-in check needs `claude`, `cursor-agent`, `codex`, and `opencode`, plus 
 
 The check starts a temporary server, completes each client’s browser sign-in, checks its connection, and downloads and compares every skill file. OpenCode’s skill discovery is checked too. It makes no model calls. Results are saved in `evals/results/client-setup.json`, and temporary servers and profiles are removed.
 
+## Check a documentation change
+
+From the repository root, run the website checks. They build the public guides and exercise the exported site in a browser.
+
+```sh
+cd website
+npm ci
+npm run build
+npm test
+```
+
 ## Send a pull request
 
 1. Fork the repo and make a focused branch.

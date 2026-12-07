@@ -91,7 +91,7 @@ The container runs as UID 1000 after preparing the data volume. Give that user r
 
 ## Connected AI clients
 
-Browser authentication uses OAuth with PKCE. The server stores hashes of short-lived access tokens and rotating refresh tokens in its catalog. Authorization codes expire after five minutes and can be used once. Access tokens last one hour; an unused refresh token expires after 30 days. Disconnect clients from the library to revoke access immediately. Changing the admin credentials or public URL invalidates existing sessions and grants.
+AI clients use OAuth with PKCE to request owner access. Approve the connection in your browser using your server login. The server stores hashes of short-lived access tokens and rotating refresh tokens in its catalog. Authorization codes expire after five minutes and can be used once. Access tokens last one hour; an unused refresh token expires after 30 days. Disconnect clients from the library to revoke access immediately. Changing the admin credentials or public URL invalidates existing sessions and grants.
 
 
 ## Live viewer connections

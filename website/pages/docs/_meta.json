@@ -2,14 +2,14 @@
   "index": "What is Open Artifact?",
   "local": "Install locally",
   "quickstart": "Run with Docker",
-  "configuration": "Configuration",
   "railway": "Deploy on Railway",
   "connect": "Connect your AI",
   "using-artifacts": "Work with artifacts",
-  "examples": "Examples",
-  "how-it-works": "How it works",
-  "contributing": "Contribute",
-  "issues": "Get help",
+  "templates": "Document and kanban templates",
   "presentations": "Presentations",
-  "templates": "Document and kanban templates"
+  "examples": "Examples",
+  "configuration": "Configuration",
+  "how-it-works": "How it works",
+  "issues": "Get help",
+  "contributing": "Contribute"
 }

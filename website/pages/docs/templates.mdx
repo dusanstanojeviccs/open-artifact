@@ -4,21 +4,55 @@ description: Build documents and kanban boards from reusable templates. Give you
 
 # Build with document and kanban templates
 
-Ask a connected assistant to call `list_artifact_templates`, then `get_artifact_template` with the selected ID. Each contract includes an example, an input schema and the available actions. Create an instance with `create_artifact_from_template`. Find it again with `list_artifacts` using `artifact_type: "document"` or `"kanban"`.
+You can create a document or board by asking your connected assistant. Try this prompt.
+
+> Use the kanban template to make a production board with Ready and Shipped columns. Put a Cover proof card in Ready.
+
+Open the returned link to move the card.
+
+If you use MCP directly, call `list_artifact_templates`, then `get_artifact_template` with the selected ID. Each contract includes an example, an input schema and the available actions. Create an instance with `create_artifact_from_template`. Find it again with `list_artifacts` using `artifact_type: "document"` or `"kanban"`.
 
 ## Write a document
 
 Use the `document` template for software documentation, an incident tracker or a manuscript. Supply the notebook name and its initial sections and pages.
 
-```json
-{"template_id":"document","title":"Incident reviews","data":{"name":"Incident reviews","sections":[{"title":"June incidents","pages":[{"title":"Delayed checkout","mdx":"## Impact\n\nOrder confirmations arrived late."}]}]}}
-```
-
 Select a page in the outline and choose **Edit MDX** to change its title or source. **Read** previews the draft. **Save page** publishes it. Unsaved drafts survive switching pages in the open editor. Save before closing or reloading. The editor detects when another author has saved a newer version of the same page.
+
+<div className="doc-screens">
+  <a href="/screenshots/software-handbook-desktop.png">
+    <picture>
+      <source media="(max-width: 600px)" srcSet="/screenshots/software-handbook-mobile.png" width="390" height="720" />
+      <img src="/screenshots/software-handbook-desktop.png" alt="Handbook open in Read mode with a section outline and the Edit MDX and Move page controls" width="1200" height="724" loading="lazy" />
+    </picture>
+  </a>
+</div>
 
 **New page** asks for a title, section and position. Drag a page onto another page to insert it before that page, or onto a section heading to append it. **Move page** offers the same destinations using the keyboard. Drag section headings to reorder sections, or use their up buttons.
 
 The reader supports Markdown headings, lists, quotations, links, emphasis and fenced code. Use `<Callout title="Decision">` or `<Aside title="Context">` around Markdown for an inset. Expressions, imports and unregistered JSX are displayed as source. Syntax errors identify the location in the draft.
+
+To create an incident review notebook, call `create_artifact_from_template` with this input.
+
+```json
+{
+  "template_id": "document",
+  "title": "Incident reviews",
+  "data": {
+    "name": "Incident reviews",
+    "sections": [
+      {
+        "title": "June incidents",
+        "pages": [
+          {
+            "title": "Delayed checkout",
+            "mdx": "## Impact\n\nOrder confirmations arrived late."
+          }
+        ]
+      }
+    ]
+  }
+}
+```
 
 For MCP edits, read `state.sections` with `get_artifact`. Use stable IDs with `add_section`, `add_page`, `move_section` and `move_page`. An optional `before_id` selects an insertion point. To edit content, call `save_page` with `page_id`, the current `page_version`, the title and full MDX.
 
@@ -26,11 +60,51 @@ For MCP edits, read `state.sections` with `get_artifact`. Use stable IDs with `a
 
 Supply the `kanban` template with named columns. Each card can have a completion checkbox and a checklist.
 
-```json
-{"template_id":"kanban","title":"Production board","data":{"name":"Production board","columns":[{"title":"Ready","cards":[{"title":"Cover proof","items":[{"text":"Check trim size","checked":true},{"text":"Approve ink sample"}]}]},{"title":"Shipped","cards":[]}]}}
-```
-
 Use **New column**, **New card** and **Checklist item** to expand the board. Drag a card onto another card to place it before that card, or onto a column to append it. On touchscreens, drag the card by its grip. With a keyboard, focus the grip and press the left or right arrow to move the card one column. Completing a card and checking its individual items are separate actions.
+
+<div className="doc-screens">
+  <a href="/screenshots/launch-board-desktop.png">
+    <picture>
+      <source media="(max-width: 600px)" srcSet="/screenshots/launch-board-mobile.png" width="390" height="720" />
+      <img src="/screenshots/launch-board-desktop.png" alt="Launch board showing cards in Ready, In production and Shipped, with checklist items below each card title" width="1200" height="724" loading="lazy" />
+    </picture>
+  </a>
+</div>
+
+To create a two-column production board, call `create_artifact_from_template` with this input.
+
+```json
+{
+  "template_id": "kanban",
+  "title": "Production board",
+  "data": {
+    "name": "Production board",
+    "columns": [
+      {
+        "title": "Ready",
+        "cards": [
+          {
+            "title": "Cover proof",
+            "items": [
+              {
+                "text": "Check trim size",
+                "checked": true
+              },
+              {
+                "text": "Approve ink sample"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Shipped",
+        "cards": []
+      }
+    ]
+  }
+}
+```
 
 MCP clients can use `add_column`, `add_card`, `move_card`, `add_item`, `set_card_completed` and `set_item_checked`. Read the IDs in `state.columns` and pass the current artifact version and revision to `run_artifact_action`. Use the same request UUID and arguments when retrying an identical action.
 
