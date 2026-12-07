@@ -11,6 +11,7 @@ import "./theme";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import ElementComments from "./element-comments";
 import ShareDialog from "./share-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -124,7 +125,14 @@ function Login({ onLogin, share, initialError = "" }) {
 function query() {
   return Object.fromEntries(new URLSearchParams(location.search));
 }
-function Viewer({ id, link, testToken, onUnauthorized, onName }) {
+function Viewer({
+  id,
+  link,
+  testToken,
+  onUnauthorized,
+  onName,
+  countOpen = true,
+}) {
   const headers =
     testToken !== undefined
       ? { "X-Artifact-Test": testToken }
@@ -141,6 +149,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
   const recorder = useRef(createRecorder());
   const diagnosticRate = useRef({ start: 0, count: 0 });
   const viewer = useRef(null);
+  const [commentToolbar, setCommentToolbar] = useState(null);
   const frame = useRef(null),
     live = useRef(null),
     ready = useRef(false),
@@ -300,6 +309,13 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
       if (method === "ready" && !ready.current) {
         ready.current = true;
         initialize();
+        if (link && countOpen) {
+          fetch(`/api/artifacts/${id}/opens`, {
+            method: "POST",
+            headers,
+            keepalive: true,
+          }).catch(() => {});
+        }
         return;
       }
       if (method === "diagnostic") {
@@ -543,7 +559,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
           data={data}
           id={id}
           historical={historical}
-          onShare={() => setSharing(true)}
+          onShare={setSharing}
           onError={setError}
           onPinned={(pinned) => {
             live.current = { ...live.current, pinned };
@@ -551,6 +567,7 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
           }}
           portal={viewer.current}
           onName={onName}
+          commentToolbar={setCommentToolbar}
         />
       )}
       {updated && (
@@ -579,16 +596,31 @@ function Viewer({ id, link, testToken, onUnauthorized, onName }) {
         />
       )}
       {data && bundle && !issue?.fatal && (
-        <iframe
-          ref={frame}
-          src="/frame"
-          title={data.spec.title}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-        />
+        <div className="viewer-stage">
+          <iframe
+            ref={frame}
+            src="/frame"
+            title={data.spec.title}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+          />
+          {testToken === undefined && (
+            <ElementComments
+              key={id + ":" + data.version}
+              id={id}
+              data={data}
+              frame={frame}
+              toolbar={commentToolbar}
+              link={link}
+              historical={historical}
+            />
+          )}
+        </div>
       )}
       {sharing && data && (
         <ShareDialog
+          initialScreen={sharing.screen}
+          returnFocus={sharing.trigger}
           id={id}
           data={data}
           portal={viewer.current}
@@ -649,6 +681,7 @@ function PublicArtifact({ link }) {
   return (
     <Viewer
       key={identity}
+      countOpen={identity === 0}
       link={link}
       id={id}
       onUnauthorized={() => {

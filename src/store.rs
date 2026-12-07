@@ -267,6 +267,9 @@ impl Store {
         store.catalog()?.execute_batch("
             CREATE TABLE IF NOT EXISTS artifacts(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS shares(id TEXT PRIMARY KEY, artifact_id TEXT NOT NULL REFERENCES artifacts(id), name TEXT NOT NULL, code_hash TEXT NOT NULL, can_edit INTEGER NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS comments(artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,id TEXT NOT NULL,version INTEGER NOT NULL,actor_id TEXT NOT NULL,author TEXT NOT NULL,created_at INTEGER NOT NULL,anchor TEXT NOT NULL,body TEXT NOT NULL,PRIMARY KEY(artifact_id,id));
+            CREATE INDEX IF NOT EXISTS comments_by_version ON comments(artifact_id,version,created_at);
+            CREATE TABLE IF NOT EXISTS share_opens(artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE, link_key TEXT NOT NULL, open_count INTEGER NOT NULL, last_opened_at INTEGER NOT NULL, PRIMARY KEY(artifact_id,link_key));
             CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY, share_id TEXT REFERENCES shares(id), expires INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
             CREATE TABLE IF NOT EXISTS public_links(artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id), id TEXT NOT NULL UNIQUE, enabled INTEGER NOT NULL, can_edit INTEGER NOT NULL);
@@ -1116,21 +1119,44 @@ impl Store {
         }
         Ok(result)
     }
+    pub fn record_open(&self, token: &str, id: &str, link: &str) -> Result<()> {
+        let mut c = self.catalog()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let actor = Self::session_actor(&tx, token, id, link)?;
+        // Named sessions share the invitation ID. Public sessions have individual actor IDs.
+        let key = if actor.id == link { link } else { "public" };
+        tx.execute(
+            "INSERT INTO share_opens(artifact_id,link_key,open_count,last_opened_at) VALUES(?1,?2,1,?3)
+             ON CONFLICT(artifact_id,link_key) DO UPDATE SET open_count=open_count+1, last_opened_at=MAX(last_opened_at,excluded.last_opened_at)",
+            params![id, key, now()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
     pub fn shares(&self, id: &str) -> Result<Value> {
         self.artifact(id)?;
         let c = self.catalog()?;
-        let mut s = c.prepare("SELECT id,name,can_edit,revoked,code_hash FROM shares WHERE artifact_id=?1 ORDER BY created_at DESC")?;
+        let mut s = c.prepare("SELECT s.id,s.name,s.can_edit,s.revoked,s.code_hash,COALESCE(o.open_count,0),o.last_opened_at
+            FROM shares s LEFT JOIN share_opens o ON o.artifact_id=s.artifact_id AND o.link_key=s.id
+            WHERE s.artifact_id=?1 ORDER BY s.created_at DESC")?;
         let shares = s.query_map([id], |r| {
             let share_id: String = r.get(0)?;
             let revoked: bool = r.get(3)?;
-            let mut share = json!({"share_id":share_id,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":revoked});
+            let mut share = json!({"share_id":share_id,"name":r.get::<_,String>(1)?,"can_edit":r.get::<_,bool>(2)?,"revoked":revoked,"open_count":r.get::<_,i64>(5)?,"last_opened_at":r.get::<_,Option<i64>>(6)?});
             if !revoked {
                 let code_hash: String = r.get(4)?;
                 share["invitation_url"] = json!(self.invitation_url(&share_id, &code_hash));
             }
             Ok(share)
         })?.collect::<std::result::Result<Vec<_>,_>>()?;
-        Ok(json!({"shares":shares,"general_access":self.general_access(id)?}))
+        let public_opens = c.query_row(
+            "SELECT open_count,last_opened_at FROM share_opens WHERE artifact_id=?1 AND link_key='public'",
+            [id],
+            |r| Ok(json!({"open_count":r.get::<_,i64>(0)?, "last_opened_at":r.get::<_,i64>(1)?})),
+        ).optional()?;
+        Ok(
+            json!({"shares":shares,"general_access":self.general_access(id)?,"public_opens":public_opens}),
+        )
     }
     pub fn revoke(&self, share_id: &str) -> Result<Value> {
         if self
@@ -1191,7 +1217,9 @@ impl Store {
             .is_some())
     }
     pub fn share_session(&self, token: &str, id: &str, link: &str) -> Result<Actor> {
-        let c = self.catalog()?;
+        Self::session_actor(&self.catalog()?, token, id, link)
+    }
+    fn session_actor(c: &Connection, token: &str, id: &str, link: &str) -> Result<Actor> {
         let actor = c.query_row("SELECT shares.id,shares.name,shares.can_edit FROM sessions JOIN shares ON sessions.share_id=shares.id WHERE token_hash=?1 AND artifact_id=?2 AND expires>?3 AND revoked=0 AND shares.id=?4", params![hash(token),id,now(),link], |r| Ok(Actor {id:r.get(0)?,name:r.get(1)?,role:if r.get::<_,bool>(2)? {"editor"} else {"viewer"}.into()})).optional()?;
         if let Some(actor) = actor {
             return Ok(actor);

@@ -57,14 +57,22 @@ pub async fn owner(app: &App, headers: &HeaderMap) -> Result<Actor> {
     }
     Err(Error::unauthorized())
 }
+pub fn link_session(headers: &HeaderMap, id: &str) -> Result<(String, String)> {
+    let link = headers
+        .get("x-artifact-link")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(Error::unauthorized)?;
+    let link = crate::store::uuid(link)?;
+    // Previously issued cookies can serve their original link until expiry.
+    let token = cookie(headers, &format!("oa_link_{link}"))
+        .or_else(|| cookie(headers, &format!("oa_share_{id}")))
+        .ok_or_else(Error::unauthorized)?;
+    Ok((link, token))
+}
 pub async fn actor(app: &App, headers: &HeaderMap, id: &str) -> Result<Actor> {
-    if let Some(header) = headers.get("x-artifact-link") {
-        let link = crate::store::uuid(header.to_str().map_err(|_| Error::unauthorized())?)?;
+    if headers.contains_key("x-artifact-link") {
         let id = crate::store::uuid(id)?;
-        // Previously issued cookies can serve their original link until expiry.
-        let token = cookie(headers, &format!("oa_link_{link}"))
-            .or_else(|| cookie(headers, &format!("oa_share_{id}")))
-            .ok_or_else(Error::unauthorized)?;
+        let (link, token) = link_session(headers, &id)?;
         return app
             .blocking(move |s| s.share_session(&token, &id, &link))
             .await;

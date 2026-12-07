@@ -1050,6 +1050,9 @@ test(
         );
         assert.match(bridge, /not available/);
         await page.getByRole("button", { name: "Share", exact: true }).click();
+        await page
+          .getByRole("menuitem", { name: "Share Link", exact: true })
+          .click();
         await expect(page.getByRole("dialog")).toBeVisible();
         await page.getByRole("button", { name: /^Specific person/ }).click();
         await page.getByLabel("Name", { exact: true }).fill("Browser Guest");
@@ -1181,6 +1184,9 @@ test(
         await frame.getByRole("tab", { name: "Checklist" }).click();
         await frame.getByLabel("Toggle sidebar").click();
         await page.getByRole("button", { name: "Share", exact: true }).click();
+        await page
+          .getByRole("menuitem", { name: "Share Link", exact: true })
+          .click();
         await expect(page.getByRole("dialog")).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.getByRole("dialog")).toHaveCount(0);

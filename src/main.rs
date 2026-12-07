@@ -1,4 +1,5 @@
 mod auth;
+mod comments;
 mod components;
 mod config;
 mod error;
@@ -145,6 +146,13 @@ async fn run() -> Result<()> {
         )
         .route("/api/shares/{id}/rotate", post(rotate_share))
         .route("/api/artifacts/{id}", get(artifact))
+        .route(
+            "/api/artifacts/{id}/comments",
+            get(comments::list)
+                .post(comments::add)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/api/artifacts/{id}/opens", post(record_open))
         .route("/api/artifacts/{id}/live", get(live::upgrade))
         .route("/api/artifacts/{id}/bundle", get(bundle))
         .route(
@@ -455,6 +463,17 @@ async fn artifact(
     value["actor"] = serde_json::to_value(&actor)?;
     value["can_edit"] = json!(actor.role != "viewer" && v.is_none());
     Ok(Json(value))
+}
+async fn record_open(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    let id = store::uuid(&id)?;
+    let (link, token) = auth::link_session(&headers, &id)?;
+    app.blocking(move |s| s.record_open(&token, &id, &link))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 async fn bundle(
     State(app): State<App>,

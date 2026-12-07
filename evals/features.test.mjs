@@ -387,7 +387,8 @@ test(
             "Rename",
             "Duplicate",
             "Copy link",
-            "Share",
+            "Share Link",
+            "View Activity",
             "Delete",
           ]);
           await page.screenshot({
@@ -412,7 +413,12 @@ test(
           .getByLabel("Artifact name", { exact: true })
           .fill("My tasks");
         await page.getByRole("button", { name: "Save", exact: true }).click();
-        await choose("My tasks", "Share");
+        await choose("My tasks", "View Activity");
+        await expect(
+          page.getByRole("heading", { name: "Viewer activity" }),
+        ).toBeVisible();
+        await page.keyboard.press("Escape");
+        await choose("My tasks", "Share Link");
         await expect(page.getByRole("dialog")).toBeVisible();
         await page.keyboard.press("Escape");
         await choose("My tasks", "Delete");

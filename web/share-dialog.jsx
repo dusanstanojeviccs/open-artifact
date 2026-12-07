@@ -90,9 +90,38 @@ function Permission({ value, onChange, ...props }) {
   );
 }
 
-export default function ShareDialog({ id, data, portal, onClose }) {
-  const [screen, setScreen] = useState("home"),
+function OpenActivity({ name, detail, activity }) {
+  const count = activity?.open_count || 0;
+  return (
+    <li className="share-activity-row">
+      <strong>{name}</strong>
+      <small>{detail}</small>
+      <span>
+        {count
+          ? `${count} ${count === 1 ? "open" : "opens"}`
+          : "No recorded opens"}
+      </span>
+      {count > 0 && (
+        <small>
+          Last opened{" "}
+          {new Date(activity.last_opened_at * 1000).toLocaleString()}
+        </small>
+      )}
+    </li>
+  );
+}
+
+export default function ShareDialog({
+  id,
+  data,
+  portal,
+  onClose,
+  initialScreen = "home",
+  returnFocus,
+}) {
+  const [screen, setScreen] = useState(initialScreen),
     [shares, setShares] = useState(null);
+  const [publicOpens, setPublicOpens] = useState(null);
   const [access, setAccess] = useState({ mode: "private", can_edit: false });
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -106,7 +135,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
   const [content, setContent] = useState(null),
     [exportFormat, setExportFormat] = useState("source");
   const [manualCopy, setManualCopy] = useState("");
-  const opener = useRef(document.activeElement);
+  const opener = useRef(returnFocus ?? document.activeElement);
   const titleRef = useRef(null);
   const sharingCsrf = useRef(null);
   const dragStart = useRef(null);
@@ -155,6 +184,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     const result = await api(`/api/artifacts/${id}/shares`);
     sharingCsrf.current = result.sharing_csrf;
     setShares(result.shares);
+    setPublicOpens(result.public_opens);
     setAccess(result.general_access);
   }
   useEffect(() => {
@@ -303,6 +333,7 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     home: "Share " + data.spec.title,
     invite: "Private link",
     people: "People with access",
+    activity: "Viewer activity",
     public: "Public link",
     ready: "Private link ready",
     export: "Export artifact",
@@ -312,6 +343,8 @@ export default function ShareDialog({ id, data, portal, onClose }) {
     home: "Who should be able to open this artifact?",
     invite: "Create a private link with a passcode.",
     people: "Manage access for each person.",
+    activity:
+      "Each open is attributed to the link used. Forwarded invitations appear under the original name.",
     public:
       "Anyone with this link can open the artifact and see its saved data.",
     ready: "The passcode is included in this link.",
@@ -417,14 +450,16 @@ export default function ShareDialog({ id, data, portal, onClose }) {
         <Button
           size="icon"
           variant="ghost"
-          aria-label="Close sharing"
+          aria-label={
+            screen === "activity" ? "Close activity" : "Close sharing"
+          }
           onClick={onClose}
         >
           <X />
         </Button>
       </div>
       <div className="share-scroll">
-        {screen !== "home" && screen !== "public" && (
+        {screen !== "home" && screen !== "activity" && screen !== "public" && (
           <Button
             variant="ghost"
             className="guided-back"
@@ -472,6 +507,33 @@ export default function ShareDialog({ id, data, portal, onClose }) {
                 Users,
                 "people",
               )}
+          </>
+        )}
+        {screen === "activity" && shares === null && !error && (
+          <p role="status">Loading activity…</p>
+        )}
+        {screen === "activity" && shares !== null && (
+          <>
+            <ul className="share-activity">
+              {shares.map((share) => (
+                <OpenActivity
+                  key={share.share_id}
+                  name={share.name}
+                  detail={
+                    share.revoked ? "Revoked invitation" : "Named invitation"
+                  }
+                  activity={share}
+                />
+              ))}
+              <OpenActivity
+                name="Public link"
+                detail="All public visitors combined"
+                activity={publicOpens}
+              />
+            </ul>
+            <Button variant="outline" disabled={busy} onClick={() => run(load)}>
+              Refresh activity
+            </Button>
           </>
         )}
         {screen === "invite" && (

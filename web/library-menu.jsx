@@ -1,6 +1,7 @@
 import {
   Copy,
   Ellipsis,
+  Eye,
   Link,
   Pencil,
   Pin,
@@ -23,7 +24,8 @@ export default function LibraryMenu({ artifact, busy, onAction }) {
     ["rename", "Rename", Pencil],
     ["duplicate", "Duplicate", Copy],
     ["copy", "Copy link", Link],
-    ["share", "Share", Users],
+    ["share", "Share Link", Users],
+    ["activity", "View Activity", Eye],
   ];
   return (
     <DropdownMenu>

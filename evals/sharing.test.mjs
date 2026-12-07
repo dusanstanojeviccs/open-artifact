@@ -9,6 +9,7 @@ import { createServer } from "node:net";
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, expect } from "@playwright/test";
+import { templateShowcase } from "../website/examples/template-showcase.mjs";
 import AxeBuilder from "@axe-core/playwright";
 
 test("sharing, public links and export", { timeout: 180000 }, async (t) => {
@@ -171,6 +172,25 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
           })
         ).can_edit,
         true,
+      );
+      const unopened = (await ok(`/api/artifacts/${id}/shares`)).shares.find(
+        (s) => s.share_id === share.share_id,
+      );
+      assert.equal(unopened.open_count, 0);
+      assert.equal(unopened.last_opened_at, null);
+      const asGuest = { owner: false, cookie: guestCookie };
+      assert.equal(
+        (await req(`/api/artifacts/${id}/shares`, asGuest)).status,
+        401,
+      );
+      assert.equal(
+        (
+          await req(`/api/artifacts/${other.artifact_id}/opens`, {
+            ...asGuest,
+            method: "POST",
+          })
+        ).status,
+        401,
       );
       await ok(`/api/shares/${share.share_id}`, {
         method: "PATCH",
@@ -448,6 +468,126 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
   page.on("pageerror", (e) => errors.push(e.message));
   await mkdir("evals/results", { recursive: true });
   await t.test(
+    "element comments persist, follow their target and respect shared access",
+    async () => {
+      const sample = templateShowcase.find((s) => s.template === "document");
+      const { artifact_id } = await tool("create_artifact_from_template", {
+        template_id: sample.template,
+        title: sample.title,
+        data: sample.data,
+      });
+      const path = `/api/artifacts/${artifact_id}/comments`;
+      const list = () => ok(path + "?version=1");
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${origin}/a/${artifact_id}`);
+      const ui = page.frameLocator("iframe");
+      const target = ui.getByRole("heading", { name: "Make a request" });
+      await expect(target).toBeVisible();
+      await page.getByRole("button", { name: "Add a comment" }).click();
+      await ui.getByRole("button", { name: "Edit MDX", exact: true }).click();
+      await expect(
+        page.getByRole("textbox", { name: "Your comment" }),
+      ).toBeFocused();
+      await expect(ui.getByLabel("MDX source")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Add a comment" }).click();
+      await target.hover({ position: { x: 80, y: 12 } });
+      await expect(page.locator(".comment-highlight")).toBeVisible();
+      await page.screenshot({ path: "evals/results/comments-select.png" });
+      await target.click({ position: { x: 80, y: 12 } });
+      const input = page.getByRole("textbox", { name: "Your comment" });
+      await input.fill("Could we show the response alongside this request?");
+      await page.screenshot({ path: "evals/results/comments-compose.png" });
+      await page.getByRole("button", { name: "Post comment" }).click();
+      const card = page.getByRole("region", {
+        name: "Element comment",
+        exact: true,
+      });
+      await expect(card).toContainText("Could we show the response");
+      await page.reload();
+      await page.getByRole("button", { name: "Show all comments" }).click();
+      const panel = page.getByRole("region", { name: "All comments" });
+      await panel
+        .getByRole("button", { name: /Could we show the response/ })
+        .click();
+      await expect(card).toBeVisible();
+      const pin = page.getByRole("button", {
+        name: "Comment by Dusan on Make a request",
+      });
+      await expect(pin).toBeVisible();
+      await page.screenshot({ path: "evals/results/comments-saved.png" });
+      const {
+        comments: [saved],
+      } = await list();
+      assert.equal(saved.author, "Dusan");
+      const payload = {
+        id: saved.id,
+        body: saved.body,
+        anchor: saved.anchor,
+        version: 1,
+      };
+      assert.equal(
+        (await ok(path, { method: "POST", body: payload })).comments.length,
+        1,
+      );
+      const invite = await tool("create_share", {
+        artifact_id,
+        name: "Reader",
+        can_edit: false,
+      });
+      const credential = { owner: false, cookie: await redeem(invite) };
+      assert.equal(
+        (await ok(path + "?version=1", credential)).comments[0].id,
+        saved.id,
+      );
+      assert.equal(
+        (await req(path, { ...credential, method: "POST", body: payload }))
+          .status,
+        403,
+      );
+      assert.equal(
+        (
+          await req(
+            `/api/artifacts/${other.artifact_id}/comments?version=1`,
+            credential,
+          )
+        ).status,
+        401,
+      );
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(pin).toBeVisible();
+      await page
+        .getByRole("button", { name: "Close comment", exact: true })
+        .click();
+      await page.screenshot({ path: "evals/results/comments-mobile.png" });
+      await ok(`/api/shares/${invite.share_id}`, {
+        method: "PATCH",
+        body: { can_edit: true },
+      });
+      const posted = await ok(path, {
+        ...credential,
+        method: "POST",
+        body: {
+          ...payload,
+          id: randomUUID(),
+          body: "Added a response example.",
+        },
+      });
+      assert.equal(posted.comments[1].author, "Reader");
+      assert.deepEqual((await ok(path + "?version=2")).comments, []);
+      assert.equal(
+        (
+          await req(path, {
+            method: "POST",
+            body: { ...payload, id: randomUUID(), version: 2 },
+          })
+        ).status,
+        409,
+      );
+      await page.setViewportSize({ width: 1280, height: 960 });
+    },
+  );
+  await t.test(
     "two invitation tabs keep their own identity and permissions",
     async () => {
       const isolated = await tool("create_artifact", {
@@ -493,6 +633,29 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
             .state.by,
           "Editor",
         );
+        const editorTab = visitor.pages()[0];
+        await editorTab.reload();
+        await expect
+          .poll(async () => {
+            const { shares } = await ok(
+              `/api/artifacts/${isolated.artifact_id}/shares`,
+            );
+            return Object.fromEntries(
+              shares.map((s) => [s.name, s.open_count]),
+            );
+          })
+          .toEqual({ Editor: 2, Reader: 1 });
+        await page.goto(`${origin}/a/${isolated.artifact_id}`);
+        await page.getByRole("button", { name: "Share", exact: true }).click();
+        await expect(page.getByRole("menuitem")).toHaveCount(2);
+        await page
+          .getByRole("menuitem", { name: "View Activity", exact: true })
+          .click();
+        const editorActivity = page
+          .getByRole("listitem")
+          .filter({ hasText: "Editor" });
+        await expect(editorActivity).toContainText("2 opens");
+        await expect(editorActivity).toContainText("Last opened");
       } finally {
         await visitor.close();
       }
@@ -507,6 +670,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       });
       await page.goto(`${origin}/a/${id}`);
       await page.getByRole("button", { name: "Share", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Share Link", exact: true })
+        .click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
       const more = () =>
@@ -722,6 +888,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       });
       await page.goto(`${origin}/a/${id}`);
       await page.getByRole("button", { name: "Share", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Share Link", exact: true })
+        .click();
       const dialog = page.getByRole("dialog");
       await dialog
         .getByRole("button", { name: /^Anyone with the link/ })
@@ -822,6 +991,10 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
       await expect(
         visitor.getByRole("heading", { name: "This link is unavailable" }),
       ).toBeVisible();
+      assert.equal(
+        (await ok(`/api/artifacts/${id}/shares`)).public_opens.open_count,
+        1,
+      );
       await visitorContext.close();
       await dialog.getByRole("button", { name: "Back", exact: true }).click();
       await dialog.getByRole("button", { name: /^People with access/ }).click();
@@ -867,6 +1040,9 @@ test("sharing, public links and export", { timeout: 180000 }, async (t) => {
         }),
       );
       await page.getByRole("button", { name: "Share", exact: true }).click();
+      await page
+        .getByRole("menuitem", { name: "Share Link", exact: true })
+        .click();
       const dialog = page.getByRole("dialog");
       await expect(
         dialog.getByText("Sharing is temporarily unavailable", { exact: true }),

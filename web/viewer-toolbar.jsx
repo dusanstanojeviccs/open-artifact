@@ -3,6 +3,8 @@ import {
   Home,
   ChevronDown,
   Share2,
+  Eye,
+  Link,
   Pin,
   RotateCw,
   History,
@@ -30,11 +32,24 @@ export default function ViewerToolbar({
   onPinned,
   portal,
   onName,
+  commentToolbar,
 }) {
   const [versions, setVersions] = useState(false),
     [busy, setBusy] = useState(false);
   const titleTrigger = useRef(null),
-    shareAfterClose = useRef(false);
+    shareTrigger = useRef(null),
+    pendingDialog = useRef(null);
+  function openSharing(screen, trigger) {
+    pendingDialog.current = { screen, trigger: trigger.current };
+  }
+  function finishMenuClose(event) {
+    const dialog = pendingDialog.current;
+    if (!dialog) return;
+    pendingDialog.current = null;
+    event.preventDefault();
+    // Open after the menu's dismiss and focus handlers have finished.
+    setTimeout(() => onShare(dialog), 0);
+  }
   function version(value) {
     const url = new URL(location.href);
     if (value === "live") url.searchParams.delete("__version");
@@ -86,14 +101,7 @@ export default function ViewerToolbar({
             sideOffset={8}
             className="artifact-menu"
             container={portal}
-            onCloseAutoFocus={(event) => {
-              if (!shareAfterClose.current) return;
-              // Finish the menu's focus cleanup before opening a modal dialog.
-              event.preventDefault();
-              shareAfterClose.current = false;
-              titleTrigger.current?.focus();
-              onShare();
-            }}
+            onCloseAutoFocus={finishMenuClose}
           >
             {versions ? (
               <>
@@ -132,9 +140,7 @@ export default function ViewerToolbar({
                 </DropdownMenuLabel>
                 {owner && (
                   <DropdownMenuItem
-                    onSelect={() => {
-                      shareAfterClose.current = true;
-                    }}
+                    onSelect={() => openSharing("home", titleTrigger)}
                   >
                     <Share2 />
                     Share
@@ -173,6 +179,7 @@ export default function ViewerToolbar({
         </span>
       </div>
       <div className="viewer-controls">
+        <div ref={commentToolbar} />
         {data && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -230,16 +237,40 @@ export default function ViewerToolbar({
           </DropdownMenu>
         )}
         {owner && (
-          <Button
-            variant="ghost"
-            className="viewer-share"
-            onClick={onShare}
-            aria-label="Share"
-            title="Share"
-          >
-            <Share2 />
-            <span>Share</span>
-          </Button>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={shareTrigger}
+                variant="ghost"
+                className="viewer-share"
+                aria-label="Share"
+                title="Share"
+              >
+                <Share2 />
+                <span>Share</span>
+                <ChevronDown className="share-chevron" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              container={portal}
+              align="end"
+              className="artifact-menu"
+              onCloseAutoFocus={finishMenuClose}
+            >
+              <DropdownMenuItem
+                onSelect={() => openSharing("home", shareTrigger)}
+              >
+                <Link />
+                Share Link
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={() => openSharing("activity", shareTrigger)}
+              >
+                <Eye />
+                View Activity
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         )}
       </div>
     </header>

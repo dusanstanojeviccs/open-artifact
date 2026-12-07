@@ -119,7 +119,7 @@ export default function Library({ user, Brand }) {
     }
   }
   function selectAction(action, artifact) {
-    if (["rename", "delete", "share"].includes(action)) {
+    if (["rename", "delete", "share", "activity"].includes(action)) {
       if (action === "rename") setValue(artifact.title);
       setDialogError("");
       setDialog({ action, artifact });
@@ -342,8 +342,9 @@ export default function Library({ user, Brand }) {
             ))
         )}
       </main>
-      {dialog?.action === "share" ? (
+      {["share", "activity"].includes(dialog?.action) ? (
         <ShareDialog
+          initialScreen={dialog.action === "activity" ? "activity" : "home"}
           id={dialog.artifact.id}
           data={{
             spec: { title: dialog.artifact.title },
